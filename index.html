@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hydraulis wind simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Noto+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE   technical instrument: an engineer's working drawing that runs
+   IDEA    a Heron-style mechanical diagram of the hydraulis in section, with real numbers
+   PICTURE live section: pistons, ara, pnigeus, water levels, Δh = pressure, pipes lighting up
+   COLOUR  white / night ground, bronze leads, water blue supports, verdigris = speaks, orange = trouble
+   TYPE    Cinzel (Roman inscription capitals) for the name, Noto Sans (polytonic Greek) for the rest
+   LAYOUT  laptop: drawing left, live readouts right, keyboard under; phone: title, drawing, sticky gauge, keys, controls */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1316);--ink:light-dark(#15191d,#e6eaec);--mute:light-dark(#56616a,#9aa6ae);
+--line:light-dark(#d6dce0,#2b353b);--panel:light-dark(#f2f5f6,#151d21);
+--bronze:light-dark(#9c5f27,#d39250);--bronze2:light-dark(#e9d3b8,#4a3522);
+--water:light-dark(#2b7fa3,#1f6f93);--water2:light-dark(#7fc0da,#4aa3c8);--air:light-dark(#eef6f9,#18252b);
+--ok:light-dark(#2f8a6f,#55c29d);--warn:light-dark(#cf5f15,#ff9a4d);--bad:light-dark(#a8322a,#ff7468);--wood:light-dark(#8a6a48,#a3825f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans",system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-bottom:10px}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+h1{font:600 clamp(34px,5vw,50px)/1.05 Cinzel,"Noto Serif",serif;letter-spacing:.02em;margin:0;color:var(--bronze)}
+h1 small{display:block;font:400 15px/1.45 "Noto Sans",sans-serif;letter-spacing:0;color:var(--mute);margin-top:8px;max-width:60ch}
+h2{font-size:20px;line-height:1.2;margin:0 0 12px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,button,input[type=number]{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 12px}
+button{cursor:pointer;background:var(--panel)}
+button:hover{border-color:var(--bronze)}
+button[aria-pressed=true]{background:var(--bronze);border-color:var(--bronze);color:#fff}
+:focus-visible{outline:3px solid var(--water2);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:44px}
+.seg button+button{border-left:1px solid var(--line)}
+.stage{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.fig{position:relative;min-height:340px;height:clamp(360px,58vh,600px);background:var(--panel);border-radius:12px}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.side{display:flex;flex-direction:column;gap:14px}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big b{font-size:clamp(40px,6vw,58px);line-height:1;font-variant-numeric:tabular-nums;color:var(--water)}
+.big span{color:var(--mute);white-space:nowrap}
+.gauge{position:relative;height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.gauge i{position:absolute;left:0;top:0;bottom:0;background:var(--water);border-radius:7px}
+.gauge u{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.45}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;margin:0}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.status{padding:10px 12px;border-radius:9px;background:var(--panel);border-left:4px solid var(--water);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:14px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.chip.ok{border-color:var(--ok);color:var(--ok)}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.chip.bad{border-color:var(--bad);color:var(--bad)}
+.sticky{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:6px max(4vw,16px);display:none;gap:12px;align-items:center;font-size:15px}
+.sticky .gauge{flex:1;height:10px}
+.sticky b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.play{display:grid;gap:12px}
+.kbd{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px;touch-action:none;user-select:none;-webkit-user-select:none}
+.key{min-height:92px;border:1px solid var(--line);border-radius:0 0 7px 7px;background:var(--bg);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:4px 0 8px;font-size:14px;cursor:pointer;color:var(--mute)}
+.key.on{background:var(--water2);color:#08202b}
+.key.on.ok{background:var(--ok);color:#fff}
+.key.on.warn{background:var(--warn);color:#fff}
+.key.on.bad{background:var(--bad);color:#fff}
+.key:nth-child(8){border-top:3px solid var(--bronze)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.note{font-size:15px;color:var(--mute)}
+.greek{font-style:italic}
+.charts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.chart{position:relative;height:260px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px 6px;margin:0}
+legend{font-weight:600;padding:0 6px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin-bottom:10px;align-items:center}
+.f label{font-size:15px}
+.f output{font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap;color:var(--bronze)}
+.f input[type=range],.f select{grid-column:1/-1;width:100%}
+.f.cb{grid-template-columns:auto minmax(0,1fr)}
+input[type=range]{accent-color:var(--bronze);height:30px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--bronze)}
+.sum{font-size:15px;margin:4px 0 10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.hit{color:var(--ok)}
+tr.ext td{color:var(--mute)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 28px;max-width:1240px}
+.notes p{margin:0 0 10px}
+a{color:var(--water)}
+nav.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:4px max(4vw,16px) 0;max-width:calc(1240px + 8vw);margin:0 auto;}
+nav.tabs a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;color:var(--ink);text-decoration:none;white-space:nowrap}
+nav.tabs a[aria-current=page]{background:var(--bronze);border-color:var(--bronze);color:#fff}
+.fig.tall{height:clamp(420px,70vh,680px)}
+table.grid{border-collapse:separate;border-spacing:3px;width:auto}
+table.grid th{padding:0 6px 0 0;border:0;font-weight:600;color:var(--mute);text-align:right}
+table.grid td{padding:0;border:0}
+table.grid button{width:30px;height:30px;min-height:30px;padding:0;border-radius:6px;background:var(--panel)}
+table.grid button.pin{background:var(--bronze);border-color:var(--bronze)}
+table.grid td.now button{outline:2px solid var(--water2)}
+.verdict{padding:14px 16px;border-radius:10px;background:var(--panel);border-left:6px solid var(--mute);display:grid;gap:4px}
+.verdict b{font-size:28px;line-height:1.1}
+.verdict.good{border-left-color:var(--ok)}.verdict.good b{color:var(--ok)}
+.verdict.bad{border-left-color:var(--bad)}.verdict.bad b{color:var(--bad)}
+.skins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.skin{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.skin div{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.skin i{font-style:normal;min-width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
+.skin i.open{background:var(--ok);color:#fff;border-color:var(--ok)}
+.okc{color:var(--ok);font-weight:600}.badc{color:var(--bad);font-weight:600}
+#muRec button[aria-pressed=true]{background:var(--bronze);border-color:var(--bronze);color:#fff}
+@media(max-width:900px){.stage,.charts{grid-template-columns:minmax(0,1fr)}.sticky{display:flex}.fig{min-height:0;height:min(460px,max(300px,84vw))}.fig.tall{height:min(620px,max(420px,120vw))}}
+@media(max-width:600px){#sS{display:none}.key{min-height:76px;font-size:13px}.chart{height:220px}th,td{padding:6px 4px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="sticky" id="stk"><b id="sP">—</b><div class="gauge"><i id="sG"></i></div><span id="sS" class="note"></span></div>
+<header class="band"><div class="wrap top">
+  <h1><span data-t="title">Hydraulis</span><small data-t="sub"></small></h1>
+  <div class="tools">
+    <select id="preset" aria-label="Instrument"></select>
+    <div class="seg" role="group" aria-label="Language"><button id="lEN" aria-pressed="true">EN</button><button id="lZH" aria-pressed="false">中文</button></div>
+  </div>
+</div></header>
+<nav class="tabs" id="tabs" aria-label="Instruments"><a href="#hydraulis" data-tab="hydraulis" data-t="tab_hyd"></a><a href="#heron-wind" data-tab="heron-wind" data-t="hw_tab"></a><a href="#banu-musa" data-tab="banu-musa" data-t="bm_tab"></a><a href="#muristus" data-tab="muristus" data-t="mu_tab"></a></nav>
+
+<main><div id="tab-hydraulis" class="tab">
+<section class="band" style="padding-top:8px"><div class="wrap stage">
+  <div class="fig"><canvas id="sec" aria-label="Animated cross-section of the water organ"></canvas></div>
+  <div class="side">
+    <div>
+      <div class="note" data-t="pressure"></div>
+      <div class="big"><b id="pv">—</b><span>mmH₂O</span><span id="pp"></span></div>
+      <div class="gauge" style="margin-top:8px"><i id="pg"></i><u id="g90"></u><u id="g70"></u></div>
+    </div>
+    <div class="status" id="st"></div>
+    <dl class="kv" id="kv"></dl>
+    <div class="chips" id="chips"></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap play">
+  <div class="kbd" id="kbd"></div>
+  <div class="row"><span id="kname" class="note greek"></span></div>
+  <div class="row">
+    <button id="latch" aria-pressed="false" data-t="latch"></button>
+    <button id="tutti" data-t="tutti"></button>
+    <button id="clr" data-t="release"></button>
+    <button id="pat" data-t="pattern"></button>
+    <button id="snd" aria-pressed="true" data-t="sound"></button>
+  </div>
+  <div class="row">
+    <span data-t="pumping"></span>
+    <div class="seg" role="group"><button id="mA" aria-pressed="true" data-t="auto"></button><button id="mM" aria-pressed="false" data-t="manual"></button><button id="mO" aria-pressed="false" data-t="stopped"></button></div>
+    <button id="sL" data-t="left" hidden></button><button id="sR" data-t="right" hidden></button>
+    <button id="slow" aria-pressed="false" data-t="slow"></button>
+  </div>
+  <p class="note" data-t="kbdhint" style="margin:0"></p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap charts">
+  <div><h2 data-t="trace"></h2><div class="chart"><canvas id="tr"></canvas></div></div>
+  <div><h2 data-t="pvt"></h2><div class="chart"><canvas id="pvc"></canvas></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 data-t="settings"></h2>
+  <div class="ctl" id="ctl"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 data-t="check"></h2>
+  <p class="note" data-t="checknote"></p>
+  <div class="scroll"><table id="chk"></table></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 data-t="notesh"></h2>
+  <div class="notes" id="notes"></div>
+</div></section>
+</div>
+<div id="tab-heron-wind" class="tab" hidden></div>
+<div id="tab-banu-musa" class="tab" hidden></div>
+<div id="tab-muristus" class="tab" hidden></div>
+</main>
+
+<script>
+// Hydraulis engine — lumped-parameter model of the ancient water organ's wind system.
+// Statics follow Hagel, "Inside the Hydra" (GRMS 11, 2023): pressure = water-column
+// difference between the water outside and inside the pnigeus; geometry decides everything.
+// Dynamics (pistons + check valves, compressible air, water inertia, pipe loads) are
+// this model's own additions and are flagged as assumptions in the UI.
+// SI units internally: m, m^3, Pa, kg, s.
+
+const HY = (function () {
+  const RHO_W = 1000, G = 9.80665, P_ATM = 101325, R_AIR = 287.05, T_AIR = 293.15;
+  const RT = R_AIR * T_AIR;
+  const RHO_AIR = P_ATM / RT;
+  const MM = RHO_W * G / 1000;           // Pa per mmH2O
+  const OCT = 8 * Math.tan(Math.PI / 8); // octagon area = OCT * inradius^2 (3.3137)
+
+  // ---------- geometry ----------
+  function profileFn(p) {
+    const R = p.R;
+    if (p.shape === 'cyl') return { H: p.H, r: () => R };
+    if (p.shape === 'cone') return { H: p.H, r: z => R * Math.max(0, 1 - z / p.H) };
+    if (p.shape === 'funnel') {
+      const s = p.skirt, a = p.domeRatio * R;
+      return { H: s + a, r: z => z <= s ? R : R * Math.sqrt(Math.max(0, 1 - ((z - s) / a) ** 2)) };
+    }
+    return { H: R, r: z => Math.sqrt(Math.max(0, R * R - z * z)) }; // hemisphere
+  }
+
+  function build(p) {
+    const prof = profileFn(p);
+    const Htop = prof.H;
+    const araR = p.R + p.clear;                      // inradius (octagon) or radius (circle)
+    const Aara = p.ara === 'circ' ? Math.PI * araR * araR : OCT * araR * araR;
+    const Aduct = Math.PI * (p.duct / 2) ** 2;
+    const L0 = Htop + p.extra;                       // water level at zero pressure (from rim)
+    const Ain = z => z < Htop ? Math.max(Math.PI * prof.r(z) ** 2, Aduct) : Aduct;
+    const Aout = z => Math.max(z < Htop ? Aara - Math.PI * prof.r(z) ** 2 : Aara - Aduct, 2e-4);
+
+    // dense z grid with cumulative integrals
+    const Vshell = (() => { let s = 0, n = 2000, dz = Htop / n; for (let i = 0; i < n; i++) s += Math.PI * prof.r((i + .5) * dz) ** 2 * dz; return s; })();
+    const zMax = Math.max(L0, Htop) + Vshell / Math.max(Aara - Aduct, 1e-3) + 0.3;
+    const N = 6000, dz = zMax / N;
+    const z = new Float64Array(N + 1), Cin = new Float64Array(N + 1), Wo = new Float64Array(N + 1),
+      Iin = new Float64Array(N + 1), Iout = new Float64Array(N + 1), Amin = new Float64Array(N + 1);
+    let amin = Infinity;
+    for (let i = 0; i <= N; i++) {
+      z[i] = i * dz;
+      if (i > 0) {
+        const zm = (i - .5) * dz, ai = Ain(zm), ao = Aout(zm);
+        Cin[i] = Cin[i - 1] + ai * dz; Wo[i] = Wo[i - 1] + ao * dz;
+        Iin[i] = Iin[i - 1] + dz / ai; Iout[i] = Iout[i - 1] + dz / ao;
+        amin = Math.min(amin, ao);
+      } else amin = Aout(0);
+      Amin[i] = amin;
+    }
+    const interp = (arr, x) => { // arr indexed by z
+      const f = Math.min(Math.max(x / dz, 0), N - 1e-9), i = Math.floor(f), t = f - i;
+      return arr[i] + (arr[i + 1] - arr[i]) * t;
+    };
+    const inv = (arr, y) => { // monotone increasing arr -> z
+      let lo = 0, hi = N;
+      if (y <= arr[0]) return 0; if (y >= arr[N]) return zMax;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arr[m] < y) lo = m; else hi = m; }
+      return z[lo] + dz * (y - arr[lo]) / (arr[hi] - arr[lo]);
+    };
+    const CinL0 = interp(Cin, Math.min(L0, zMax)), WoL0 = interp(Wo, L0);
+    const Vmax = CinL0;                              // water that can be expelled before air reaches the rim
+    const trapped = L0 < Htop ? (interp(Cin, Htop) - CinL0) : 0; // air already inside at zero pressure (low water)
+    const gapI = Math.log(2) / (2 * Math.PI * Math.max(p.gap, 0.005));
+
+    // table over displaced volume Vg in [0, Vmax]
+    const M = 1500;
+    const tV = new Float64Array(M + 1), tZi = new Float64Array(M + 1), tZo = new Float64Array(M + 1),
+      tP = new Float64Array(M + 1), tI = new Float64Array(M + 1), tA = new Float64Array(M + 1);
+    for (let j = 0; j <= M; j++) {
+      const Vg = Vmax * j / M;
+      const zi = L0 <= Htop || Vg > 0 ? inv(Cin, CinL0 - Vg) : L0;
+      const zo = inv(Wo, WoL0 + Vg);
+      tV[j] = Vg; tZi[j] = zi; tZo[j] = zo; tP[j] = RHO_W * G * (zo - zi);
+      tI[j] = RHO_W * (interp(Iin, zi) + interp(Iout, zo) + gapI);
+      tA[j] = interp(Amin, zo);
+    }
+    const look = (arr, Vg) => {
+      const f = Math.min(Math.max(Vg / Vmax * M, 0), M - 1e-9), j = Math.floor(f), t = f - j;
+      return arr[j] + (arr[j + 1] - arr[j]) * t;
+    };
+    const Pmax = tP[M];
+    const Vg_at_P = P => { // Ph is monotone increasing in Vg
+      if (P <= tP[0]) return 0; if (P >= Pmax) return Vmax;
+      let lo = 0, hi = M; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tP[m] < P) lo = m; else hi = m; }
+      return tV[lo] + (tV[hi] - tV[lo]) * (P - tP[lo]) / (tP[hi] - tP[lo]);
+    };
+    const reserve = frac => Vmax - Vg_at_P((1 - frac) * Pmax);
+
+    const waterAboveRim = interp(Cin, L0) + WoL0 + (L0 > zMax ? 0 : 0);
+    const waterTotal = waterAboveRim + Aara * p.gap;
+    const zOutMax = tZo[M];
+    const araInnerH = p.gap + zOutMax + p.headroom;
+    // bronze: ara side walls + bottom + lid + pnigeus shell
+    const perim = p.ara === 'circ' ? 2 * Math.PI * araR : 8 * 2 * araR * Math.tan(Math.PI / 8);
+    let shell = 0; { const n = 2000, d = Htop / n; for (let i = 0; i < n; i++) { const z1 = i * d, z2 = z1 + d, r1 = prof.r(z1), r2 = prof.r(z2); shell += Math.PI * (r1 + r2) * Math.hypot(d, r1 - r2); } shell += Math.max(0, Math.PI * (prof.r(Htop) ** 2)); }
+    const bronzeArea = perim * araInnerH + 2 * Aara + shell;
+
+    return {
+      p, prof, Htop, araR, Aara, Aduct, L0, Vmax, Vshell, trapped, Pmax, zMax,
+      tV, tZi, tZo, tP, tI, tA, M, look, Vg_at_P, reserve,
+      waterAboveRim, waterTotal, zOutMax, araInnerH, bronzeArea, perim, shell,
+      Ph: Vg => look(tP, Vg), zin: Vg => look(tZi, Vg), zout: Vg => look(tZo, Vg),
+      inert: Vg => look(tI, Vg), amin: Vg => look(tA, Vg),
+      compression: Pmax / P_ATM,
+    };
+  }
+
+  // linearised sloshing frequency of water column + air spring at displaced volume Vg
+  function sloshFreq(geo, Vg, Vfixed, factor) {
+    const h = Math.max(geo.Vmax * 1e-3, 1e-6);
+    const a = Math.max(0, Math.min(geo.Vmax - h, Vg - h / 2));
+    const Kh = (geo.Ph(a + h) - geo.Ph(a)) / h;
+    const Pabs = P_ATM + geo.Ph(Vg);
+    const Kg = Pabs / (Vfixed + Vg); // isothermal air spring
+    const I = geo.inert(Vg) * factor;
+    return Math.sqrt((Kh + Kg) / I) / (2 * Math.PI);
+  }
+
+  // ---------- pipes ----------
+  // returns {flow (m^3/s at chamber), amp 0..1, cents, mode: 'ok'|'weak'|'over'|'off'|'choke'}
+  function labial(P, c) {
+    const Pv = c.labVoice * MM, flow = c.labFlow * 1e-3 * Math.sqrt(Math.max(P, 0) / (80 * MM));
+    const r = P / Pv;
+    let amp = 0, mode = 'off', oct = 0;
+    if (r < 0.35) { amp = 0; mode = 'off'; }
+    else if (r < 0.6) { amp = (r - 0.35) / 0.25 * 0.6; mode = 'weak'; }
+    else if (r <= 1.6) { amp = 1; mode = 'ok'; }
+    else if (r <= 2.2) { amp = 1; mode = 'unstable'; oct = (r - 1.6) / 0.6; }
+    else { amp = 1; mode = 'over'; oct = 1; }
+    const cents = c.labSens * Math.log2(Math.max(r, 1e-3));
+    return { flow, amp, cents, mode, oct };
+  }
+  function reed(P, c) {
+    const lo = c.reedLo * MM, hi = c.reedHi * MM;
+    const flow0 = c.reedFlow * 1e-3 * Math.sqrt(Math.max(P, 0) / (500 * MM));
+    let amp, mode;
+    if (P < lo * 0.95) { amp = 0; mode = 'off'; }
+    else if (P < lo) { amp = (P - lo * 0.95) / (lo * 0.05) * 0.5; mode = 'weak'; }
+    else if (P <= hi) { amp = 1; mode = 'ok'; }
+    else if (P < hi * 1.05) { amp = 1 - (P - hi) / (hi * 0.05); mode = 'weak'; }
+    else { amp = 0; mode = 'choke'; }
+    const flow = mode === 'choke' ? flow0 * 0.15 : flow0;
+    const cents = c.reedSens * Math.log2(Math.max(P, 1) / (c.tuneP * MM));
+    return { flow, amp, cents, mode };
+  }
+
+  // ---------- time-domain simulation ----------
+  class Sim {
+    constructor(geo, cfg) { this.geo = geo; this.cfg = cfg; this.reset(); }
+    reset() {
+      const c = this.cfg;
+      this.t = 0; this.Vg = 0; this.q = 0;
+      this.Vfixed = c.chest * 1e-3 + this.geo.trapped;
+      this.mc = P_ATM * this.Vfixed / RT;
+      this.Ap = Math.PI * (c.pDiam / 2) ** 2;
+      this.S = c.pStroke * 1e-3 / this.Ap;
+      this.pist = [0, 1].map(k => ({ x: this.S, xPrev: this.S, m: P_ATM * (c.pDead * 1e-3 + this.Ap * this.S) / RT,
+        P: P_ATM, out: 0, inn: 0, F: 0, pow: 0, powAvg: 0, manual: -1, phase: k * 0.5 }));
+      for (const pk of this.pist) { pk.x = pk.xPrev = this.pistonX(this.pist.indexOf(pk), 0); pk.m = P_ATM * (c.pDead * 1e-3 + this.Ap * pk.x) / RT; }
+      this.keys = new Set();
+      this.bubble = 0; this.bubbleAvg = 0; this.demand = 0; this.supplyAvg = 0; this.supply = 0;
+      this.pipeState = { lab: labial(0, c), reed: reed(0, c) };
+    }
+    get Pc() { return this.mc * RT / (this.Vfixed + this.Vg) - P_ATM; }
+    repist() { // piston size changed: keep the wind system, refill the cylinders with fresh air
+      const c = this.cfg; this.Ap = Math.PI * (c.pDiam / 2) ** 2; this.S = c.pStroke * 1e-3 / this.Ap;
+      for (const pk of this.pist) { pk.x = Math.min(pk.x, this.S); pk.m = P_ATM * (c.pDead * 1e-3 + this.Ap * pk.x) / RT; }
+    }
+    pistonX(k, t) {
+      const c = this.cfg, pk = this.pist[k];
+      if (k >= (c.nPist || 2)) return this.S;
+      if (c.pump === 'auto') return this.S / 2 * (1 + Math.cos(2 * Math.PI * (t / c.period + ((c.nPist || 2) === 1 ? 0 : pk.phase))));
+      if (c.pump === 'manual' && pk.manual >= 0) {
+        const u = (t - pk.manual) / c.period;
+        if (u >= 1) { pk.manual = -1; return this.S; }
+        return this.S / 2 * (1 + Math.cos(2 * Math.PI * u));
+      }
+      return this.S;
+    }
+    stroke(k) { const pk = this.pist[k]; if (pk.manual < 0) pk.manual = this.t; }
+    step(dt) {
+      const c = this.cfg, g = this.geo;
+      const Vgas = this.Vfixed + this.Vg;
+      let Pabs = this.mc * RT / Vgas;
+      // pistons
+      let supplyM = 0;
+      for (let k = 0; k < 2; k++) {
+        const pk = this.pist[k];
+        const xc = this.pistonX(k, this.t + dt), lim = 2 * Math.PI * this.S / Math.max(c.period, 0.3) * dt;
+        const x = pk.x + Math.max(-lim, Math.min(lim, xc - pk.x));
+        const v = (x - pk.x) / dt;
+        pk.xPrev = pk.x; pk.x = x;
+        const Vk = c.pDead * 1e-3 + this.Ap * x;
+        const Ptest = pk.m * RT / Vk;
+        pk.out = 0; pk.inn = 0;
+        if (Ptest > Pabs) {
+          const mNew = Pabs * Vk / RT; pk.out = (pk.m - mNew) / dt; pk.m = mNew; supplyM += pk.out;
+          const Q = pk.out / (Pabs / RT), dP = 0.5 * RHO_AIR * (Q / (0.6 * c.valve * 1e-4)) ** 2;
+          pk.P = Pabs + dP;
+        } else if (Ptest < P_ATM) {
+          const mNew = P_ATM * Vk / RT; pk.inn = (mNew - pk.m) / dt; pk.m = mNew;
+          const Q = pk.inn / RHO_AIR, dP = 0.5 * RHO_AIR * (Q / (0.6 * c.valve * 1e-4)) ** 2;
+          pk.P = P_ATM - dP;
+        } else pk.P = Ptest;
+        pk.F = (pk.P - P_ATM) * this.Ap;          // + pushes back on operator
+        pk.pow = v < 0 ? Math.max(0, pk.F * -v) : Math.max(0, -pk.F * v);
+        const a = Math.min(1, dt / Math.max(c.period, 0.5));
+        pk.powAvg += (pk.pow - pk.powAvg) * a;
+      }
+      // pipes
+      const P = Pabs - P_ATM;
+      const lab = labial(P, c), rd = reed(P, c);
+      const nk = this.keys.size;
+      const Q = nk * ((c.labOn ? c.nLab * lab.flow : 0) + (c.reedOn ? c.nReed * rd.flow : 0));
+      this.pipeState = { lab, reed: rd };
+      this.demand = Q;
+      const rhoC = this.mc / Vgas;
+      this.mc += (supplyM - Q * Math.max(rhoC, 0)) * dt;
+      // water column
+      let bub = 0;
+      if (c.dynamic) {
+        const Pc = this.mc * RT / (this.Vfixed + this.Vg) - P_ATM;
+        const I = g.inert(this.Vg) * c.inertia;
+        const A = g.amin(this.Vg);
+        const drive = Pc - g.Ph(this.Vg);
+        const damp = c.loss * RHO_W * Math.abs(this.q) / (2 * A * A);
+        this.q = (this.q + dt * drive / I) / (1 + dt * damp / I);
+        this.Vg += this.q * dt;
+        if (this.Vg >= g.Vmax) { this.Vg = g.Vmax; if (this.q > 0) this.q = 0; }
+        if (this.Vg <= 0) { this.Vg = 0; if (this.q < 0) this.q = 0; }
+        if (this.Vg >= g.Vmax) {
+          const Plim = g.Pmax + P_ATM, Vt = this.Vfixed + this.Vg;
+          const m = Plim * Vt / RT; if (this.mc > m) { bub = (this.mc - m) / dt; this.mc = m; }
+        }
+      } else {
+        const Pof = Vg => this.mc * RT / (this.Vfixed + Vg) - P_ATM - g.Ph(Vg);
+        if (Pof(g.Vmax) >= 0) {
+          this.Vg = g.Vmax; const m = (g.Pmax + P_ATM) * (this.Vfixed + g.Vmax) / RT;
+          if (this.mc > m) { bub = (this.mc - m) / dt; this.mc = m; }
+        } else if (Pof(0) <= 0) this.Vg = 0;
+        else { let lo = 0, hi = g.Vmax; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (Pof(m) > 0) lo = m; else hi = m; } this.Vg = (lo + hi) / 2; }
+        this.q = 0;
+      }
+      this.bubble = bub / RHO_AIR;
+      const a2 = Math.min(1, dt / 1.0);
+      this.bubbleAvg += (this.bubble - this.bubbleAvg) * a2;
+      this.supply = supplyM / RHO_AIR;
+      this.supplyAvg += (this.supply - this.supplyAvg) * Math.min(1, dt / Math.max(c.period, 0.5));
+      this.t += dt;
+    }
+    run(seconds, dt = 5e-4) { const n = Math.round(seconds / dt); for (let i = 0; i < n; i++) this.step(dt); }
+  }
+
+  const defaults = () => ({
+    // geometry
+    shape: 'hemi', R: 0.40, H: 0.30, skirt: 0.08, domeRatio: 0.8, ara: 'oct', clear: 0.0,
+    duct: 0.04, gap: 0.052, extra: 0.0, headroom: 0.05,
+  });
+  const cfgDefaults = () => ({
+    nPist: 2, chest: 10, pDiam: 0.275, pStroke: 17, pDead: 0.5, period: 2.0, valve: 25, pump: 'auto',
+    labOn: true, reedOn: true, nLab: 1, nReed: 1, labFlow: 3.0, labVoice: 80, labSens: 15,
+    reedFlow: 0.125, reedLo: 190, reedHi: 740, reedSens: 40, tuneP: 560,
+    dynamic: true, inertia: 1.0, loss: 1.5,
+  });
+
+  return { build, Sim, sloshFreq, labial, reed, defaults, cfgDefaults, MM, P_ATM, RHO_AIR, OCT };
+})();
+if (typeof module !== 'undefined') module.exports = HY;
+
+// Heron, Pneumatica 1.43: organ blown by a wind wheel. Pegs on a drum lift the piston;
+// the piston falls under its own weight, so the wind pressure is (weight / piston area).
+const HWE = (function () {
+  const G = 9.80665, PA = 101325, RT = 287.05 * 293.15, RHO = PA / RT, MM = 9.80665;
+  const defaults = () => ({
+    v: 8, Rw: 0.6, valve: 20, lam: 0.5, Cp: 0.05, pegs: 4, phi: 0.35,
+    D: 0.20, M: 2.0, S: 0.20, dead: 0.3, chest: 1.0, leak: 0.3, fric: 15,
+    nPipe: 1, kind: 'lab', labVoice: 64, labFlow: 3.0, labSens: 15,
+    reedLo: 190, reedHi: 740, reedFlow: 0.125, reedSens: 40, f0: 262,
+  });
+  class Sim {
+    constructor(c) { this.c = c; this.reset(); }
+    reset() {
+      const c = this.c;
+      this.A = Math.PI * (c.D / 2) ** 2; this.x = 0; this.v = 0;
+      this.Vfix = (c.dead + c.chest) * 1e-3; this.m = PA * (this.Vfix) / RT;
+      this.t = 0; this.phase = 0.999; this.ang = 0; this.P = 0; this.Q = 0; this.Qavg = 0;
+      this.speakAvg = 0; this.st = { mode: 'off', amp: 0, cents: 0, oct: 0 }; this.cam = 0; this.lift = false;
+    }
+    get Pstatic() { return this.c.M * G / this.A; }
+    rates() {
+      const c = this.c, nFree = c.lam * c.v / (2 * Math.PI * c.Rw);
+      const Pav = 0.5 * RHO * Math.PI * c.Rw ** 2 * c.v ** 3 * c.Cp, work = c.M * G * c.S;
+      const fFree = nFree * c.pegs, fMax = work > 0 ? Pav / work : Infinity, f = Math.min(fFree, fMax);
+      return { f, n: f / Math.max(c.pegs, 1), Pav, work, need: work * fFree, stalled: fMax < fFree };
+    }
+    pipe(P) {
+      const c = this.c;
+      if (P <= 0) return { flow: -c.nPipe * c.labFlow * 1e-3 * Math.sqrt(-P / (80 * MM)) * (c.kind === 'reed' ? 0.2 : 1), amp: 0, mode: 'off', cents: 0, oct: 0 };
+      const s = c.kind === 'reed' ? HY.reed(P, Object.assign({}, c, { tuneP: this.Pstatic / MM })) : HY.labial(P, c);
+      return Object.assign({}, s, { flow: s.flow * c.nPipe });
+    }
+    step(dt) {
+      const c = this.c, r = this.rates();
+      this.phase += r.f * dt; this.ang += 2 * Math.PI * r.n * dt;
+      const ph = this.phase % 1;
+      this.cam = ph < c.phi ? c.S * ph / c.phi : -1;
+      let V = this.Vfix + this.A * this.x, P = this.m * RT / V - PA;
+      const st = this.pipe(P);
+      const leak = Math.sign(P) * 0.6 * c.leak * 1e-4 * Math.sqrt(2 * Math.abs(P) / RHO);
+      const intake = P < 0 && c.valve > 0 ? -0.6 * c.valve * 1e-4 * Math.sqrt(2 * -P / RHO) : 0;
+      const Q = st.flow + leak + intake; // m^3/s, + = out
+      const rho = Q > 0 ? this.m / V : RHO;
+      this.m = Math.max(this.m - Q * rho * dt, 1e-9);
+      // piston
+      if (this.cam >= 0 && this.cam >= this.x) { this.v = (this.cam - this.x) / dt; this.x = this.cam; this.lift = true; }
+      else {
+        this.lift = false;
+        const a = (P * this.A - c.M * G - c.fric * this.v) / c.M;
+        this.v += a * dt; this.x += this.v * dt;
+        if (this.x < 0) { this.x = 0; if (this.v < 0) this.v = 0; }
+        if (this.x > c.S) { this.x = c.S; if (this.v > 0) this.v = 0; }
+      }
+      V = this.Vfix + this.A * this.x; this.P = this.m * RT / V - PA;
+      this.st = st; this.Q = Math.max(st.flow, 0);
+      const a1 = Math.min(1, dt / 2);
+      this.Qavg += (this.Q - this.Qavg) * a1;
+      this.speakAvg += ((st.amp > 0.5 ? 1 : 0) - this.speakAvg) * a1;
+      this.t += dt;
+    }
+    run(s, dt = 2e-4) { for (let i = 0, n = Math.round(s / dt); i < n; i++) this.step(dt); }
+  }
+  return { defaults, Sim, MM };
+})();
+if (typeof module !== 'undefined') module.exports = HWE;
+
+// Banū Mūsā, "The Instrument which Plays by Itself" (Farmer 1931, pp. 88ff.).
+// Two half-chambers of a 2-dhirāʿ cube fill alternately with water; the displaced air passes
+// through one-way valves into a sphere and blows a pipe. A pin barrel chooses the note.
+const BME = (function () {
+  const G = 9.80665, PA = 101325, RT = 287.05 * 293.15, RHO = PA / RT, RW = 1000, MM = 9.80665;
+  const CENTS = [0, 204, 408, 612, 702, 906, 1110, 1200, 1404];
+  const NAMES = ['F', 'G', 'a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const defaults = () => ({
+    side: 1.08, head: 0.50, tap: 8, tapD: 0.0525, Tr: 60, overlap: 4, tauCup: 6, drainD: 0.135, Vs: 30,
+    kind: 'flue', Aw: 15, voice: 60, labSens: 15,
+    reedLo: 190, reedHi: 740, reedFlow: 0.125, reedSens: 40,
+    f0: 349, useBb: false, Tb: 12, steps: 16,
+    grid: [0, 2, 4, 5, 4, 2, 3, 1, 0, 2, 5, 7, 6, 4, 2, 0],
+  });
+  const cents = c => CENTS.map((v, i) => (i === 3 && c.useBb) ? 498 : v);
+  class Sim {
+    constructor(c) { this.c = c; this.reset(); }
+    reset() {
+      const c = this.c;
+      this.Vc = c.side ** 3 / 2; this.Af = c.side ** 2 / 2;
+      this.ch = [0, 1].map(() => ({ Vw: 0, m: PA * this.Vc / RT, open: false, since: 1e9, drain: false, Qin: 0, P: 0 }));
+      this.ms = PA * c.Vs * 1e-3 / RT; this.Ps = 0; this.t = 0; this.Qout = 0; this.Qin = 0;
+      this.st = { mode: 'off', amp: 0, cents: 0, oct: 0 }; this.note = 0; this.stepIx = 0;
+    }
+    outflow(P) {
+      const c = this.c;
+      if (P <= 0) return { flow: 0, amp: 0, mode: 'off', cents: 0, oct: 0 };
+      if (c.kind === 'reed') {
+        const s = HY.reed(P, Object.assign({}, c, { tuneP: c.voice }));
+        return s;
+      }
+      const flow = 0.6 * c.Aw * 1e-6 * Math.sqrt(2 * P / RHO);
+      const s = HY.labial(P, { labVoice: c.voice, labFlow: 1, labSens: c.labSens });
+      return Object.assign({}, s, { flow });
+    }
+    Qw(P) { // water inflow through the tap, against chamber pressure P
+      const c = this.c, A = Math.PI * (c.tapD / 2) ** 2 * c.tap / 100, h = G * c.head - P / RW;
+      return h > 0 ? 0.6 * A * Math.sqrt(2 * h) : 0;
+    }
+    steady() { // pressure where water in = air out
+      let lo = 0, hi = RW * G * this.c.head;
+      for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (this.Qw(m) > this.outflow(m).flow) lo = m; else hi = m; }
+      return (lo + hi) / 2;
+    }
+    step(dt) {
+      const c = this.c, ph = (this.t % c.Tr) / c.Tr, ov = c.overlap / 200;
+      const open = [ph < 0.5 + ov, ph >= 0.5 || ph < ov];
+      const Ad = Math.PI * (c.drainD / 2) ** 2;
+      this.Qin = 0;
+      for (let i = 0; i < 2; i++) {
+        const k = this.ch[i];
+        if (open[i]) { k.open = true; k.since = 0; k.drain = false; }
+        else { if (k.open) { k.open = false; k.since = 0; } k.since += dt; k.drain = k.since > c.tauCup; }
+        let Vg = this.Vc - k.Vw, P = k.m * RT / Vg - PA;
+        if (k.open) {
+          const q = k.Vw < this.Vc * 0.98 ? this.Qw(P) : 0;
+          k.Vw += q * dt; k.Qin = q; this.Qin += q;
+        } else {
+          k.Qin = 0;
+          if (k.drain) {
+            k.Vw = Math.max(0, k.Vw - 0.6 * Ad * Math.sqrt(2 * G * k.Vw / this.Af) * dt);
+            k.m = PA * (this.Vc - k.Vw) / RT; // vented through the pipe mn
+          }
+        }
+        Vg = this.Vc - k.Vw; P = k.m * RT / Vg - PA;
+        const Vs = c.Vs * 1e-3, Ps = this.ms * RT / Vs - PA;
+        if (P > Ps && !k.drain) { // one-way valve at N opens: pressures equalise
+          const Pe = (k.m + this.ms) * RT / (Vg + Vs);
+          k.m = Pe * Vg / RT; this.ms = Pe * Vs / RT;
+        }
+        k.P = k.m * RT / Vg - PA;
+      }
+      const Vs = c.Vs * 1e-3;
+      let Ps = this.ms * RT / Vs - PA;
+      const st = this.outflow(Ps);
+      const dm = Math.min(st.flow * (this.ms / Vs) * dt, Math.max(0, this.ms - PA * Vs / RT));
+      this.ms -= dm; this.Ps = this.ms * RT / Vs - PA;
+      this.st = st; this.Qout = st.flow;
+      const pos = (this.t / c.Tb) % 1; this.stepIx = Math.floor(pos * c.steps) % c.steps;
+      this.note = c.grid[this.stepIx] ?? 0;
+      this.t += dt;
+    }
+    run(s, dt = 2e-3) { for (let i = 0, n = Math.round(s / dt); i < n; i++) this.step(dt); }
+  }
+  return { defaults, Sim, CENTS, NAMES, cents, MM };
+})();
+if (typeof module !== 'undefined') module.exports = BME;
+
+// Muristus (Farmer 1931): the instrument "whose sound travels sixty miles" (pp. 128-33)
+// and the reed-pipe organ urghanun al-zamrī (pp. 63-70). Static calculators.
+const MUE = (function () {
+  const G = 9.80665, PA = 101325;
+  const sirenDefaults = () => ({
+    H: 6.48, circ: 9.45, top: 0.81, topIs: 'diam', recFrac: 1 / 3, outlet: 0.15, margin: 50,
+    nBel: 6, W: 70, belD: 0.30, belS: 0.30, rate: 20, qist: 'xestes', qistL: 0.546,
+  });
+  function siren(c) {
+    const Rb = c.circ / (2 * Math.PI), rt = c.topIs === 'diam' ? c.top / 2 : c.top / (2 * Math.PI);
+    const k = (rt - Rb) / c.H;
+    const vol = h => Math.PI * (Rb * Rb * h + Rb * k * h * h + k * k * h ** 3 / 3);
+    const Vtot = vol(c.H), hw = c.H * (1 - c.recFrac), Vw = vol(hw);
+    const sub = Math.max(0, hw - c.outlet);
+    const Preq = sub * 1000 + c.margin;                    // mmH2O
+    const A = Math.PI * (c.belD / 2) ** 2;
+    const Pbel = c.W / A;                                   // kg/m^2 = mmH2O
+    const ok = Pbel >= Preq;
+    const dMax = Math.sqrt(4 * c.W / (Math.PI * Preq));     // widest bellows that still reaches Preq
+    const Vst = A * c.belS;                                 // m^3 free air per stroke
+    const flow = ok ? c.nBel * Vst * c.rate / 60 * PA / (PA + Preq * G) : 0; // m^3/s at depth pressure
+    const flowFree = ok ? c.nBel * Vst * c.rate / 60 : 0;
+    const work = Preq * G * Vst;                            // J per stroke
+    const stated = 1000 * c.qistL * 1e-3;
+    const hMaxWater = Pbel / 1000 + c.outlet;               // water level the bellows could still beat
+    return { Rb, rt, Vtot, hw, Vw, sub, Preq, Pbel, ok, dMax, Vst, flow, flowFree, work, stated, ratio: Vtot / stated, hMaxWater, A };
+  }
+  const RECIPES = [
+    { id: 'sleep', open: ['N', 'Z', 'T'], blow: 0.4 },
+    { id: 'courage', open: ['M', 'S', 'Th'], blow: 1.0 },
+    { id: 'delight', open: ['N', 'S', 'T', 'Sh', 'Q', 'Th'], blow: 0.7 },
+    { id: 'perplex', open: ['M', 'F', 'Sh', 'X', 'D', 'Kh'], blow: 0.7 },
+  ];
+  const PIPES = [['M', 'N', 'S', 'X'], ['F', 'S', 'Q', 'R'], ['Sh', 'T', 'Th', 'Kh']];
+  const organDefaults = () => ({ blowers: 4, Pm: 700, qb: 0.25, duty: 0.8, reedLo: 190, reedHi: 740, reedFlow: 0.125 });
+  function organ(c, nOpen, blow) {
+    const P = c.Pm * blow;
+    const per = c.reedFlow * Math.sqrt(P / 500);            // l/s per reed pipe
+    const demand = nOpen * per, supply = c.blowers * c.qb * c.duty;
+    const inRange = P >= c.reedLo && P <= c.reedHi;
+    return { P, per, demand, supply, inRange, ok: inRange && supply >= demand, perBlower: demand / c.blowers };
+  }
+  return { sirenDefaults, siren, organDefaults, organ, RECIPES, PIPES };
+})();
+if (typeof module !== 'undefined') module.exports = MUE;
+
+</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const MM = HY.MM, L = v => v * 1e3;
+const KEYS = ['A','B','c','d','e','f','g','a','b','c′','d′','e′','f′','g′','a′'];
+const GR = ['προσλαμβανόμενος','ὑπάτη ὑπατῶν','παρυπάτη ὑπατῶν','λιχανὸς ὑπατῶν','ὑπάτη μέσων','παρυπάτη μέσων','λιχανὸς μέσων','μέση','παραμέση','τρίτη διεζευγμένων','παρανήτη διεζευγμένων','νήτη διεζευγμένων','τρίτη ὑπερβολαίων','παρανήτη ὑπερβολαίων','νήτη ὑπερβολαίων'];
+const RAT = [1,9/8,32/27,4/3,3/2,128/81,16/9,2,9/4,64/27,8/3,3,256/81,32/9,4];
+const KB = 'zxcvbnmqwertyui';
+const REEDS = {paestum:[190,740],louvre:[250,830],oxus:[460,720],launeddas:[290,340],clarinet:[210,550],bassoon:[130,890],oboe:[360,1230],organ:[60,120]};
+
+const T = {en:{
+title:'Hydraulis',
+sub:'Working models of ancient and medieval organ wind systems: the hydraulis after Stefan Hagel, “Inside the Hydra” (GRMS 11, 2023), Heron’s wind organ, the Banū Mūsā self-playing organ and Muristus’ siren, the last two from Farmer’s 1931 translations.',
+tab_hyd:'Hydraulis',p2:'Two, alternating (Vitruvius, the iconography)',p1:'One (Heron, Pneumatica 1.42)',nPist:'Pistons',pre_heron:'Heron 1.42: one piston, 80 cm pnigeus',
+n5:'<b>One piston or two.</b> Heron’s own description (Pneumatica 1.42, ed. W. Schmidt, Teubner 1899) has a single cylinder and piston with an intake flap; Vitruvius and the images have a pair. With one piston every return stroke must be carried by the pnigeus alone: try the Heron preset and hold a chord.',
+pressure:'Wind pressure (water column)',ofmax:'of max',
+reserve:'Air in the pnigeus',usable:'Usable before −10% / −30%',demand:'Pipes draw',supply:'Pistons deliver',bubbling:'Escaping as bubbles',
+power:'Each operator (mean)',force:'Peak push on lever handle',slosh:'Water–air sloshing mode',
+lab:'Labial',reed:'Reed',ok:'speaks',weak:'weak',unstable:'unstable',over:'overblows',off:'silent',choke:'choked',none:'rank off',
+st_bubble:'Pistons outpace the pipes: surplus air bubbles out under the rim.',st_drain:'Pipes outpace the pistons: the pnigeus is giving up its reserve.',
+st_flood:'Pnigeus nearly empty: water is reaching the dome.',st_rise:'Filling: water is being pushed out of the pnigeus.',st_steady:'Balanced.',
+latch:'Hold keys (latch)',tutti:'All 15 keys',release:'Release all',pattern:'Test pattern',patstop:'Stop pattern',sound:'Sound',
+pumping:'Pumping',auto:'Steady',manual:'By hand',stopped:'Stopped',left:'Left stroke',right:'Right stroke',slow:'Slow motion',
+kbdhint:'Keys follow the Greater Perfect System, diatonic, in Pythagorean tuning (computer keys Z–M and Q–I). Mesē is marked.',
+trace:'Pressure over the last 20 s',pvt:'Pressure against air stored, no pumping',settings:'Settings',
+gGeom:'Pnigeus and ara',gPist:'Pistons',gPipes:'Pipes',gDyn:'Water dynamics (added to Hagel’s model)',
+shape:'Pnigeus shape',hemi:'Hemisphere',funnel:'Funnel (flattened dome on a skirt)',cyl:'Cylinder',cone:'Cone',
+R:'Pnigeus radius',H:'Pnigeus height',dome:'Dome height ÷ radius',skirt:'Cylindrical skirt',ara:'Ara plan',oct:'Octagon, pnigeus touching the faces',circ:'Round',
+clear:'Clearance pnigeus to ara wall',extra:'Water above pnigeus top (at rest)',gap:'Blocks under the rim (Vitruvius: 3 fingers)',chest:'Air in windchest and ducts',
+pDiam:'Piston diameter',pStroke:'Air per stroke',pDead:'Dead volume per cylinder',period:'Full cycle of each piston',valve:'Valve opening',lever:'Lever ratio',
+mese:'Pitch of mesē',nLab:'Labial ranks',labVoice:'Labial pipes voiced for',labFlow:'Labial air use per pipe at 80 mm',labSens:'Labial pitch drift',
+nReed:'Reed ranks',reedPre:'Reed speaking range (Hagel Fig. 9)',reedLo:'Reed starts speaking at',reedHi:'Reed chokes above',reedFlow:'Reed air use per pipe at 500 mm',reedSens:'Reed pitch drift',tune:'Reeds tuned at',
+dynamic:'Water inertia on (off = Hagel’s quasi-static picture)',inertia:'Water inertance ×',loss:'Turbulent loss coefficient',
+paestum:'Paestum aulos (190–740)',louvre:'Louvre aulos (250–830)',oxus:'Oxus model 615 mm (460–720)',launeddas:'Launeddas (290–340)',clarinet:'Clarinet (210–550)',bassoon:'Bassoon (130–890)',oboe:'Oboe (360–1230)',organ:'Modern organ (60–120)',custom:'Custom',
+sumPmax:'Max pressure',sumCap:'Pnigeus capacity',sumRes:'Reserve before −10 / −20 / −30%',sumWater:'Water above rim / total',sumH:'Ara inner height needed',sumBr:'Bronze, 2 mm sheet',
+pre_large:'Large arena organ, 80 cm pnigeus (Hagel)',pre_small:'Compact, 50 cm + extra water (Fig. 7)',pre_col:'Column ara, 40 cm + extra water',pre_cyl:'Low-pressure cylinder, 6 cm (Fig. 2)',pre_low:'Hemisphere at modern pressure, 7 cm',pre_custom:'Custom settings',
+check:'Hagel’s figures against this model',checknote:'Each model value is recomputed from the geometry when the page loads. The last three rows go beyond the article.',
+cCase:'Case',cHagel:'Hagel',cModel:'Model',
+r1:'80 cm hemisphere: max pressure',r2:'80 cm: pnigeus volume',r3:'80 cm: reserve before −30%',r4:'80 cm: reserve before −10%',r5:'Water for 80 / 60 / 40 cm (Fig. 6)',
+r6:'Air compression at max, 80 / 60 / 40 cm',r7:'Fig. 8, radius 320 / 256 mm, same max pressure: water',r8:'Fig. 7, 50 cm with 102 l water: reserve before −10 / −20%',
+r9:'Fig. 2, 6 cm cylinder in 1 m ara: reserve before −30%',r10:'Fig. 3, 200 mm max: reserve before −30 / −10%',r11:'Hemisphere height for 120 mm in a round ara',
+r12:'Ara inner height, 80 cm instrument',r13:'Bronze surface, 80 cm pnigeus, 71 cm ara',r14:'Usable air per piston (27.5 × 38.5 cm)',
+x1:'Mean power per operator at full pressure, 2 s cycle',x2:'Peak force on each piston at full pressure',x3:'Sloshing frequency of the 80 cm instrument (1-D estimate)',
+notesh:'What is Hagel’s and what is added here',
+n1:'<b>Statics are Hagel’s.</b> The pressure is the height difference between the water outside and inside the pnigeus, so the geometry alone fixes maximum pressure, capacity and reserve. His article works with this hydrostatics, not with flow dynamics; the model reproduces every figure in it (table above).',
+n2:'<b>Pistons and pipes are added.</b> Pistons move sinusoidally behind ideal check valves, with air treated as isothermal. Pipes draw air in proportion to √p: about 3 l/s per labial pipe at 80 mm, Hagel’s Aquincum-type estimate, and about 1/8 l/s per reed pipe, his own aulos measurement. Reed speaking ranges are read off his Fig. 9. The labial speaking window (0.6–1.6 × voicing pressure, octave above 2.2 ×) and both pitch-drift rates are my guesses: change them.',
+n3:'<b>Water inertia is added too.</b> The water that moves under the rim and up the corners of the octagon is treated as a one-dimensional column with a turbulent loss. That produces a sloshing mode of about 1.5–2.5 Hz, which can make the pressure wobble when supply and demand are close. Its strength depends on two uncertain numbers, so switch it off to see Hagel’s quasi-static picture.',
+n4:'<b>One qualification to the article.</b> Hagel reports that organ builders know no way to use high pressure in labial pipes. Flue stops on such pressures do exist: the Atlantic City Boardwalk Hall organ (1929–32) has diapasons on 20 in. and a tibia on 30 in. of wind (about 510 and 760 mmH₂O). They are loud because they burn more air, not less, so his air-budget argument still stands. The three high-pressure presets voice their labial rank at 600 mm in that spirit; set it to 80 mm, Aquincum-style, and it overblows.',
+src:'Sources: <a href="https://doi.org/10.1163/22129758-bja10055">Hagel 2023, doi:10.1163/22129758-bja10055</a> (open access, CC BY 4.0); <a href="https://en.wikipedia.org/wiki/Boardwalk_Hall_Auditorium_Organ_stoplist">Boardwalk Hall Auditorium Organ stoplist</a>.',
+lbl_ara:'ara · βωμίσκος',lbl_pn:'pnigeus · πνιγεύς',lbl_pi:'piston · modiolus',lbl_ch:'windchest',
+},zh:{
+title:'Hydraulis 水風琴',
+sub:'古代與中世紀風琴供氣系統的可操作模型：依 Stefan Hagel〈Inside the Hydra〉（GRMS 11, 2023）的水風琴，Heron 的風車風琴，以及據 Farmer 1931 譯文的 Banū Mūsā 自奏樂器與 Muristus 之號。',
+tab_hyd:'水風琴',p2:'兩個，交替（Vitruvius、圖像）',p1:'一個（Heron《Pneumatica》1.42）',nPist:'活塞',pre_heron:'Heron 1.42：單活塞、80 cm 氣罩',
+n5:'<b>一個活塞還是兩個。</b>Heron 自己的描述（《Pneumatica》1.42，W. Schmidt 校本，Teubner 1899）只有一個缸、一個活塞和一個進氣片；Vitruvius 與圖像則是一對。只有一個活塞時，每次回程都得全靠氣罩撐住：選 Heron 預設再按一個和弦試試。',
+pressure:'風壓（水柱）',ofmax:'最大值的',
+reserve:'氣罩內空氣',usable:'壓力降 10% / 30% 前可用',demand:'音管耗氣',supply:'活塞供氣',bubbling:'化為氣泡逸出',
+power:'每名操作者（平均）',force:'槓桿把手峰值推力',slosh:'水—氣晃動頻率',
+lab:'唇管',reed:'簧管',ok:'發聲',weak:'微弱',unstable:'不穩',over:'超吹',off:'無聲',choke:'閉塞',none:'未開',
+st_bubble:'活塞供氣多於耗氣：多餘空氣從罩緣下冒出。',st_drain:'耗氣多於供氣：氣罩正在消耗儲備。',st_flood:'氣罩幾乎排空：水已升到罩頂。',st_rise:'充氣中：水正被壓出氣罩。',st_steady:'平衡。',
+latch:'按鍵保持',tutti:'全部 15 鍵',release:'全部放開',pattern:'測試序列',patstop:'停止序列',sound:'聲音',
+pumping:'打氣',auto:'持續',manual:'手動',stopped:'停止',left:'左活塞一衝程',right:'右活塞一衝程',slow:'慢動作',
+kbdhint:'鍵盤為大完全音階系統（自然音階、畢達哥拉斯律；電腦鍵 Z–M 與 Q–I）。mesē 已標出。',
+trace:'最近 20 秒的壓力',pvt:'壓力與儲氣量（不打氣時）',settings:'參數',
+gGeom:'氣罩與水箱',gPist:'活塞',gPipes:'音管',gDyn:'水的動力學（Hagel 模型之外的補充）',
+shape:'氣罩形狀',hemi:'半球',funnel:'漏斗（壓扁的穹頂加圓筒裙邊）',cyl:'圓柱',cone:'圓錐',
+R:'氣罩半徑',H:'氣罩高度',dome:'穹頂高 ÷ 半徑',skirt:'圓筒裙邊',ara:'水箱平面',oct:'八角形，氣罩貼住各面',circ:'圓形',
+clear:'氣罩與箱壁間隙',extra:'靜止時氣罩頂上方的水深',gap:'罩緣下墊塊（Vitruvius：三指）',chest:'風櫃與管道內空氣',
+pDiam:'活塞直徑',pStroke:'每衝程空氣量',pDead:'每缸死容積',period:'每個活塞完整週期',valve:'閥門開口',lever:'槓桿比',
+mese:'mesē 音高',nLab:'唇管列數',labVoice:'唇管整音壓力',labFlow:'唇管每根耗氣（80 mm 時）',labSens:'唇管音高漂移',
+nReed:'簧管列數',reedPre:'簧片發聲範圍（Hagel 圖 9）',reedLo:'簧片起振壓力',reedHi:'簧片閉塞壓力',reedFlow:'簧管每根耗氣（500 mm 時）',reedSens:'簧管音高漂移',tune:'簧管調音時的壓力',
+dynamic:'計入水的慣性（關閉即 Hagel 的準靜態模型）',inertia:'水的慣性 ×',loss:'湍流損失係數',
+paestum:'Paestum 阿夫洛斯（190–740）',louvre:'羅浮宮阿夫洛斯（250–830）',oxus:'Oxus 模型 615 mm（460–720）',launeddas:'Launeddas（290–340）',clarinet:'單簧管（210–550）',bassoon:'巴松管（130–890）',oboe:'雙簧管（360–1230）',organ:'現代管風琴（60–120）',custom:'自訂',
+sumPmax:'最大壓力',sumCap:'氣罩容量',sumRes:'降 10 / 20 / 30% 前的儲備',sumWater:'罩緣以上水量 / 總水量',sumH:'所需水箱內高',sumBr:'青銅（2 mm 板）',
+pre_large:'大型競技場風琴，80 cm 氣罩（Hagel）',pre_small:'小型，50 cm 加水（圖 7）',pre_col:'柱形水箱，40 cm 加水',pre_cyl:'低壓圓柱，6 cm（圖 2）',pre_low:'現代風壓下的半球，7 cm',pre_custom:'自訂參數',
+check:'Hagel 的數字與本模型對照',checknote:'模型一欄在頁面載入時依幾何重新計算。最後三行是文章沒有算的。',
+cCase:'情形',cHagel:'Hagel',cModel:'模型',
+r1:'80 cm 半球：最大壓力',r2:'80 cm：氣罩容積',r3:'80 cm：降 30% 前的儲備',r4:'80 cm：降 10% 前的儲備',r5:'80 / 60 / 40 cm 所需水量（圖 6）',
+r6:'最大壓力時空氣壓縮率，80 / 60 / 40 cm',r7:'圖 8，半徑 320 / 256 mm，同一最大壓力：水量',r8:'圖 7，50 cm 加至 102 l 水：降 10 / 20% 前的儲備',
+r9:'圖 2，1 m 水箱內 6 cm 圓柱：降 30% 前的儲備',r10:'圖 3，最大 200 mm：降 30 / 10% 前的儲備',r11:'圓形水箱中 120 mm 所需的半球高度',
+r12:'80 cm 樂器的水箱內高',r13:'青銅面積，80 cm 氣罩、71 cm 水箱',r14:'每個活塞可用空氣（27.5 × 38.5 cm）',
+x1:'滿壓時每名操作者平均功率，週期 2 秒',x2:'滿壓時每個活塞的峰值受力',x3:'80 cm 樂器的晃動頻率（一維估算）',
+notesh:'哪些是 Hagel 的，哪些是這裡加的',
+n1:'<b>靜力學部分是 Hagel 的。</b>壓力就是氣罩外與罩內水面的高度差，所以最大壓力、容量與儲備全由幾何決定。他的文章用的是這套流體靜力學，沒有涉及流動的動力學；本模型重現了文中每一個數字（見上表）。',
+n2:'<b>活塞與音管是加上去的。</b>活塞作正弦運動，配理想單向閥，空氣按等溫處理。音管耗氣與 √p 成正比：唇管每根在 80 mm 時約 3 l/s（Hagel 對 Aquincum 型的估計），簧管每根約 1/8 l/s（他自己的阿夫洛斯實測）。簧片發聲範圍取自他的圖 9。唇管發聲窗口（整音壓力的 0.6–1.6 倍，2.2 倍以上超吹到八度）和兩種音高漂移率是我的假設，可自行調整。',
+n3:'<b>水的慣性也是加上去的。</b>從罩緣下流出、沿八角形各角上升的水被當作一維水柱，帶湍流損失。這會產生約 1.5–2.5 Hz 的晃動模態，在供需接近時讓壓力起伏。強弱取決於兩個不確定的數，關掉它就回到 Hagel 的準靜態圖景。',
+n4:'<b>對文章的一點補充。</b>Hagel 說現代管風琴師不知道有什麼技術能讓唇管用高壓。其實高壓唇管音栓是有的：大西洋城 Boardwalk Hall 管風琴（1929–32）有 20 吋風壓的 diapason 和 30 吋的 tibia（約 510 與 760 mmH₂O）。它們響是因為耗氣更多而不是更少，所以他的耗氣論證仍然成立。三個高壓預設據此把唇管整音壓力設在 600 mm；改回 Aquincum 式的 80 mm，就會超吹。',
+src:'來源：<a href="https://doi.org/10.1163/22129758-bja10055">Hagel 2023, doi:10.1163/22129758-bja10055</a>（開放取用，CC BY 4.0）；<a href="https://en.wikipedia.org/wiki/Boardwalk_Hall_Auditorium_Organ_stoplist">Boardwalk Hall Auditorium Organ stoplist</a>。',
+lbl_ara:'水箱 ara · βωμίσκος',lbl_pn:'氣罩 pnigeus · πνιγεύς',lbl_pi:'活塞 modiolus',lbl_ch:'風櫃',
+}};
+let lang = 'en';
+const t = k => T[lang][k] ?? T.en[k] ?? k;
+
+const PRE = {
+  large:{g:{},c:{labVoice:600}},
+  small:{g:{R:0.25,extra:0.241},c:{labVoice:600}},
+  col:{g:{R:0.20,extra:0.327},c:{labVoice:600}},
+  cyl:{g:{shape:'cyl',R:0.49,H:0.06,ara:'circ',clear:0.01},c:{nReed:0}},
+  low:{g:{R:0.072},c:{nReed:0}},
+  heron:{g:{},c:{nPist:1,labVoice:600}},
+};
+let gp, cfg, ui, geo, sim, preset = 'large';
+function freshUI(){ return {mese:440,lever:4,tunePct:90,reedPre:'paestum',latch:false,sound:true,slow:false}; }
+function applyPreset(name){
+  preset = name; const P = PRE[name] || PRE.large;
+  gp = Object.assign(HY.defaults(), P.g); cfg = Object.assign(HY.cfgDefaults(), P.c);
+  const keepLang = ui ? ui : null; ui = freshUI(); if (keepLang) { ui.sound = keepLang.sound; }
+  rebuild(true);
+}
+function syncCfg(){
+  cfg.labOn = cfg.nLab > 0; cfg.reedOn = cfg.nReed > 0;
+  if (ui.reedPre !== 'custom') { [cfg.reedLo, cfg.reedHi] = REEDS[ui.reedPre]; }
+  cfg.tuneP = ui.tunePct / 100 * geo.Pmax / MM;
+}
+function rebuild(prerun){
+  if (gp.extra < -geoHtop(gp) + 0.005) gp.extra = -geoHtop(gp) + 0.005;
+  geo = HY.build(gp);
+  const keys = sim ? new Set(sim.keys) : new Set();
+  syncCfg();
+  sim = new HY.Sim(geo, cfg);
+  if (prerun) { const m = cfg.pump; cfg.pump = 'auto'; sim.run(15); cfg.pump = m; }
+  sim.keys = keys; trace.length = 0; bubbles.length = 0;
+  pvDirty = true; renderSummary(); save();
+}
+function geoHtop(p){ return p.shape==='hemi'?p.R:p.shape==='funnel'?p.skirt+p.domeRatio*p.R:p.H; }
+function save(){ try{ localStorage.setItem('hydraulis1', JSON.stringify({gp,cfg,ui,preset,lang})); }catch(e){} }
+function load(){ try{ const s = JSON.parse(localStorage.getItem('hydraulis1')); if(!s) return false;
+  gp = Object.assign(HY.defaults(), s.gp); cfg = Object.assign(HY.cfgDefaults(), s.cfg); ui = Object.assign(freshUI(), s.ui);
+  preset = s.preset || 'custom'; lang = s.lang === 'zh' ? 'zh' : 'en'; return true; }catch(e){ return false; } }
+
+// ---------- colours for canvas ----------
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+let C = {};
+function readColors(){ for (const n of ['bg','ink','mute','line','panel','bronze','bronze2','water','water2','air','ok','warn','bad','wood']) { probe.style.color = `var(--${n})`; C[n] = getComputedStyle(probe).color; } }
+readColors();
+new MutationObserver(readColors).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+function fitCanvas(cv){
+  const W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio || 1;
+  if (cv.width !== Math.round(W*d) || cv.height !== Math.round(H*d)) { cv.width = Math.round(W*d); cv.height = Math.round(H*d); }
+  const x = cv.getContext('2d'); x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,W,H); return [x,W,H];
+}
+function label(x, s, px, py, align='left', col=C.ink, size=13){
+  x.font = `${size}px "Noto Sans",system-ui,sans-serif`; x.textAlign = align; x.textBaseline = 'middle';
+  x.lineWidth = 4; x.strokeStyle = C.panel; x.strokeText(s, px, py); x.fillStyle = col; x.fillText(s, px, py);
+}
+const stCol = m => m==='ok'?C.ok:(m==='weak'?C.water2:(m==='off'||m==='choke'?C.bad:C.warn));
+
+// ---------- the section drawing ----------
+const bubbles = [];
+let wob = 0;
+function drawSection(dt){
+  const cv = $('#sec'); const [x,W,H] = fitCanvas(cv);
+  const g = geo, p = g.p, prof = g.prof;
+  const a = g.araR, wall = 0.014, base = 0.05, araH = g.araInnerH, rimY = base + p.gap;
+  const pR = cfg.pDiam/2, dLen = cfg.pDead*1e-3/sim.Ap, cylH = sim.S + dLen + 0.06;
+  const pistX = a + wall + 0.1 + pR;
+  const araTop = base + araH, chestY = araTop + 0.06, chestH = 0.09, chestW = a + 0.07;
+  const pipeMax = Math.min(0.55, 0.25 + a * 0.75);
+  const halfW = Math.max(pistX + pR + 0.34, 0.97);
+  const sceneH = Math.max(chestY + chestH + pipeMax + 0.04, 1.6);
+  const sc = Math.min((W - 12) / (2 * halfW), (H - 30) / sceneH);
+  const off = Math.max(0, (H - 30 - sceneH*sc)/2);
+  const X = v => W/2 + v*sc, Y = v => H - 22 - off - v*sc;
+  const narrow = W < 520;
+  // floor and plinth
+  x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(6, Y(0)); x.lineTo(W-6, Y(0)); x.stroke();
+  x.fillStyle = C.wood; x.fillRect(X(-a-wall-0.03), Y(base), (2*(a+wall+0.03))*sc, base*sc);
+  // water and air in the ara
+  const zin = sim ? g.zin(sim.Vg) : g.L0, zout = g.zout(sim.Vg);
+  x.fillStyle = C.air; x.fillRect(X(-a), Y(araTop), 2*a*sc, araH*sc);
+  const wY = Math.min(rimY + zout, araTop);
+  x.fillStyle = C.water; x.fillRect(X(-a), Y(wY), 2*a*sc, (wY-base)*sc);
+  // outside surface
+  const amp = reduce.matches ? 0 : Math.min(0.012, Math.abs(sim.q)*0.6 + sim.bubbleAvg*0.25);
+  wob += dt * 9;
+  x.strokeStyle = C.water2; x.lineWidth = 2; x.beginPath();
+  for (let i = 0; i <= 40; i++) { const xx = -a + 2*a*i/40; const yy = wY + amp*Math.sin(wob + i*0.9); i ? x.lineTo(X(xx), Y(yy)) : x.moveTo(X(xx), Y(yy)); }
+  x.stroke();
+  // pnigeus air region
+  const N = 60, Ht = g.Htop;
+  if (zin < Ht) {
+    x.fillStyle = C.air; x.beginPath();
+    for (let i = 0; i <= N; i++) { const z = zin + (Ht - zin)*i/N; const r = prof.r(z); i ? x.lineTo(X(r), Y(rimY+z)) : x.moveTo(X(r), Y(rimY+z)); }
+    for (let i = N; i >= 0; i--) { const z = zin + (Ht - zin)*i/N; x.lineTo(X(-prof.r(z)), Y(rimY+z)); }
+    x.closePath(); x.fill();
+    const ri = prof.r(Math.max(zin,0));
+    x.strokeStyle = C.water2; x.lineWidth = 2; x.beginPath(); x.moveTo(X(-ri), Y(rimY+zin)); x.lineTo(X(ri), Y(rimY+zin)); x.stroke();
+  }
+  // duct
+  const dw = Math.max(p.duct, 0.03);
+  x.fillStyle = C.air; x.fillRect(X(-dw/2), Y(chestY), dw*sc, (chestY - rimY - Ht)*sc);
+  if (zin > Ht) { x.fillStyle = C.water; x.fillRect(X(-dw/2), Y(rimY+zin), dw*sc, (zin-Ht)*sc); }
+  x.strokeStyle = C.bronze; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(X(-dw/2), Y(rimY+Ht)); x.lineTo(X(-dw/2), Y(chestY)); x.moveTo(X(dw/2), Y(rimY+Ht)); x.lineTo(X(dw/2), Y(chestY)); x.stroke();
+  // pnigeus wall
+  x.strokeStyle = C.bronze; x.lineWidth = 3; x.beginPath();
+  for (let i = 0; i <= 80; i++) { const z = Ht*i/80; i ? x.lineTo(X(prof.r(z)), Y(rimY+z)) : x.moveTo(X(prof.r(z)), Y(rimY+z)); }
+  for (let i = 80; i >= 0; i--) { const z = Ht*i/80; x.lineTo(X(-prof.r(z)), Y(rimY+z)); }
+  x.stroke();
+  x.fillStyle = C.bronze; for (const s of [-1,1]) x.fillRect(X(s*p.R*0.72 - 0.02), Y(rimY), 0.04*sc, p.gap*sc);
+  // bubbles
+  if (!reduce.matches) {
+    let n = sim.bubble * 1e3 * 2.5 * dt; while (n > 0) { if (Math.random() < n) bubbles.push({x:(Math.random()<.5?-1:1)*(p.R + Math.random()*Math.max(p.clear,0.01)*0.8 + 0.004), y:rimY, r:0.006+Math.random()*0.01, v:0.25+Math.random()*0.15}); n -= 1; }
+    x.strokeStyle = C.air; x.lineWidth = 1.5;
+    for (let i = bubbles.length-1; i >= 0; i--) { const b = bubbles[i]; b.y += b.v*dt; b.x += Math.sin(b.y*40)*0.0006; if (b.y > wY) { bubbles.splice(i,1); continue; } x.beginPath(); x.arc(X(b.x), Y(b.y), Math.max(1.5, b.r*sc), 0, 6.283); x.stroke(); }
+  }
+  // ara walls and lid
+  x.strokeStyle = C.bronze; x.lineWidth = Math.max(3, wall*sc); x.strokeRect(X(-a-wall/2), Y(araTop+wall/2), (2*a+wall)*sc, (araH+wall/2)*sc);
+  // Δh bracket
+  const yi = Y(rimY + Math.max(zin,0)), yo = Y(wY), bx = X(a - 0.045);
+  x.setLineDash([4,4]); x.strokeStyle = C.ink; x.lineWidth = 1; x.beginPath(); x.moveTo(X(prof.r(Math.max(zin,0))), yi); x.lineTo(bx+6, yi); x.stroke(); x.setLineDash([]);
+  x.lineWidth = 2; x.beginPath(); x.moveTo(bx, yi); x.lineTo(bx, yo); x.moveTo(bx-5, yi); x.lineTo(bx+5, yi); x.moveTo(bx-5, yo); x.lineTo(bx+5, yo); x.stroke();
+  label(x, `Δh = ${Math.round(g.Ph(sim.Vg)/MM)} mm`, bx - 8, (yi+yo)/2, 'right', C.ink, 13);
+  // windchest and pipes
+  x.fillStyle = C.bronze2; x.strokeStyle = C.bronze; x.lineWidth = 2;
+  x.fillRect(X(-chestW), Y(chestY+chestH), 2*chestW*sc, chestH*sc); x.strokeRect(X(-chestW), Y(chestY+chestH), 2*chestW*sc, chestH*sc);
+  const slot = 2*(chestW-0.03)/15, ps = sim.pipeState, on = sim.keys;
+  for (const [rank, off, len, show] of [['reed', 0.5, 0.55, cfg.reedOn], ['lab', 0, 1, cfg.labOn]]) {
+    if (!show) continue;
+    for (let i = 0; i < 15; i++) {
+      const cx = -chestW + 0.03 + slot*(i + 0.5 + (rank==='reed'?0.25:-0.1)), w = slot*(rank==='reed'?0.42:0.55), l = pipeMax*len/RAT[i]*1.0;
+      const st = ps[rank], lit = on.has(i) && st.amp > 0.05;
+      x.fillStyle = lit ? stCol(st.mode) : (on.has(i) ? C.bad : (rank==='reed'? C.mute : C.panel));
+      x.strokeStyle = rank==='reed' ? C.mute : C.bronze; x.lineWidth = 1;
+      x.beginPath();
+      if (rank === 'reed') { x.moveTo(X(cx-w/2), Y(chestY+chestH)); x.lineTo(X(cx-w*0.9), Y(chestY+chestH+l)); x.lineTo(X(cx+w*0.9), Y(chestY+chestH+l)); x.lineTo(X(cx+w/2), Y(chestY+chestH)); }
+      else x.rect(X(cx-w/2), Y(chestY+chestH+l), w*sc, l*sc);
+      x.closePath(); x.fill(); x.stroke();
+      if (rank === 'lab') { x.fillStyle = C.ink; x.fillRect(X(cx-w/4), Y(chestY+chestH+0.035), w*sc/2, Math.max(2, 0.012*sc)); }
+    }
+  }
+  // pistons, levers, tubes
+  for (let k = 0; k < (cfg.nPist || 2); k++) {
+    const s = k ? 1 : -1, cx = s*pistX, pk = sim.pist[k];
+    const cylB = base + 0.02, cylT = cylB + cylH, headY = cylB + dLen + pk.x;
+    const pr = Math.max(0, Math.min(1, (pk.P - HY.P_ATM) / Math.max(g.Pmax, 1)));
+    x.fillStyle = C.air; x.fillRect(X(cx-pR), Y(headY), 2*pR*sc, (headY-cylB)*sc);
+    x.globalAlpha = 0.15 + 0.6*pr; x.fillStyle = C.water2; x.fillRect(X(cx-pR), Y(headY), 2*pR*sc, (headY-cylB)*sc); x.globalAlpha = 1;
+    x.strokeStyle = C.bronze; x.lineWidth = 3; x.strokeRect(X(cx-pR), Y(cylT), 2*pR*sc, cylH*sc);
+    x.fillStyle = C.bronze; x.fillRect(X(cx-pR+0.006), Y(headY+0.03), (2*pR-0.012)*sc, 0.03*sc);
+    const rodTop = headY + 0.03 + cylH*0.55;
+    x.strokeStyle = C.wood; x.lineWidth = Math.max(3, 0.02*sc); x.beginPath(); x.moveTo(X(cx), Y(headY+0.03)); x.lineTo(X(cx), Y(rodTop)); x.stroke();
+    const pvx = cx + s*(pR + 0.14), pvy = cylT + 0.16;
+    x.strokeStyle = C.wood; x.lineWidth = Math.max(2, 0.012*sc); x.beginPath(); x.moveTo(X(pvx), Y(0)); x.lineTo(X(pvx), Y(pvy)); x.stroke();
+    const hx = pvx + (pvx - cx)*0.9, hy = pvy + (pvy - rodTop)*0.9;
+    x.lineWidth = Math.max(3, 0.018*sc); x.beginPath(); x.moveTo(X(cx), Y(rodTop)); x.lineTo(X(hx), Y(hy)); x.stroke();
+    x.fillStyle = C.ink; x.beginPath(); x.arc(X(pvx), Y(pvy), 3, 0, 6.283); x.fill();
+    // tube: outlet at bottom, up the inner side, across under the chest into the duct
+    const tx = cx - s*(pR + 0.05), ty = (araTop + chestY)/2;
+    x.strokeStyle = pk.out > 0 ? C.water2 : C.mute; x.lineWidth = Math.max(3, 0.025*sc);
+    x.beginPath(); x.moveTo(X(cx - s*pR), Y(cylB+0.02)); x.lineTo(X(tx), Y(cylB+0.02)); x.lineTo(X(tx), Y(ty)); x.lineTo(X(s*dw/2), Y(ty)); x.stroke();
+    x.fillStyle = pk.out > 0 ? C.ok : C.mute; x.fillRect(X(cx - s*pR) - 4, Y(cylB+0.05), 8, 0.06*sc);
+    x.fillStyle = pk.inn > 0 ? C.ok : C.mute; x.fillRect(X(cx + s*pR) - 4, Y(cylB+0.05), 8, 0.06*sc);
+  }
+  // labels
+  label(x, t('lbl_ara'), X(0), Y(0) + 11, 'center', C.mute, 13);
+  label(x, t('lbl_pn'), X(0), Y(rimY + Math.max(zin,0) + 0.3*Math.max(Ht - Math.max(zin,0), 0.05)), 'center', C.ink, 13);
+  if (!narrow) { label(x, t('lbl_pi'), X(-pistX), Y(base+0.02+cylH) - 12, 'center', C.mute, 13); label(x, t('lbl_ch'), X(chestW) + 6, Y(chestY + chestH/2), 'left', C.mute, 13); }
+}
+
+// ---------- charts ----------
+const trace = [];
+function niceStep(range, n){ const r = range/n, m = 10**Math.floor(Math.log10(r)); return [1,2,2.5,5,10].map(k=>k*m).find(s=>s>=r) || m*10; }
+function axes(x, W, H, m, xmin, xmax, ymax, xlab, ylab, xs){
+  const X = v => m.l + (v-xmin)/(xmax-xmin)*(W-m.l-m.r), Y = v => H - m.b - v/ymax*(H-m.t-m.b);
+  x.strokeStyle = C.line; x.lineWidth = 1; x.fillStyle = C.mute; x.font = '13px "Noto Sans",sans-serif';
+  const ys = niceStep(ymax, H < 240 ? 4 : 5);
+  x.textAlign = 'right'; x.textBaseline = 'middle';
+  for (let v = 0; v <= ymax + 1e-9; v += ys) { x.beginPath(); x.moveTo(m.l, Y(v)); x.lineTo(W-m.r, Y(v)); x.stroke(); x.fillText(String(Math.round(v)), m.l-6, Y(v)); }
+  x.textAlign = 'center'; x.textBaseline = 'top';
+  const step = xs || niceStep(xmax-xmin, W < 520 ? 4 : 7);
+  for (let v = Math.ceil(xmin/step)*step; v <= xmax + 1e-9; v += step) x.fillText(String(Math.round(v*10)/10), X(v), H-m.b+5);
+  x.textAlign = 'left'; x.fillText(ylab, m.l, 2); x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillText(xlab, W-m.r, H-2);
+  return [X, Y];
+}
+function drawTrace(){
+  const [x,W,H] = fitCanvas($('#tr')); const m = {l:46,r:12,t:24,b:40};
+  const pmax = geo.Pmax/MM; let ymax = pmax*1.1; for (const s of trace) ymax = Math.max(ymax, s[1]*1.05);
+  const t1 = sim.t;
+  const [X,Y] = axes(x,W,H,m,-20,0,ymax,'s','mmH₂O',W<520?10:5);
+  x.fillStyle = C.water2; x.globalAlpha = 0.16; x.fillRect(m.l, Y(pmax), W-m.l-m.r, Y(pmax*0.9)-Y(pmax)); x.globalAlpha = 0.08; x.fillRect(m.l, Y(pmax*0.9), W-m.l-m.r, Y(pmax*0.7)-Y(pmax*0.9)); x.globalAlpha = 1;
+  x.setLineDash([5,4]); x.strokeStyle = C.bronze; x.beginPath(); x.moveTo(m.l, Y(pmax)); x.lineTo(W-m.r, Y(pmax)); x.stroke(); x.setLineDash([]);
+  x.fillStyle = C.bronze; x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillText('max', W-m.r-2, Y(pmax)-2);
+  x.strokeStyle = C.water; x.lineWidth = 2; x.beginPath(); let f = true;
+  for (const s of trace) { if (s[0] < t1 - 20) continue; const px = X(s[0]-t1), py = Y(s[1]); f ? x.moveTo(px,py) : x.lineTo(px,py); f = false; } x.stroke();
+}
+let pvDirty = true;
+function drawPV(){
+  const [x,W,H] = fitCanvas($('#pvc')); const m = {l:46,r:14,t:24,b:40};
+  const vmax = L(geo.Vmax), pmax = geo.Pmax/MM;
+  const [X,Y] = axes(x,W,H,m,0,vmax,pmax*1.1,'l','mmH₂O');
+  x.strokeStyle = C.bronze; x.lineWidth = 2.5; x.beginPath();
+  for (let j = 0; j <= geo.M; j += 5) { const px = X(L(geo.tV[j])), py = Y(geo.tP[j]/MM); j ? x.lineTo(px,py) : x.moveTo(px,py); } x.stroke();
+  x.font = '13px "Noto Sans",sans-serif';
+  for (const f of [0.1,0.2,0.3,0.4,0.5]) { const P = (1-f)*geo.Pmax, v = L(geo.Vg_at_P(P)); x.fillStyle = C.bronze; x.beginPath(); x.arc(X(v), Y(P/MM), 3.5, 0, 6.283); x.fill(); if (W >= 420 || f !== 0.4) { x.fillStyle = C.mute; x.textAlign = 'left'; x.textBaseline = 'top'; x.fillText(`−${f*100}%`, X(v)+5, Y(P/MM)+3); } }
+  const pc = Math.max(0, sim.Pc/MM); x.fillStyle = C.water; x.beginPath(); x.arc(X(L(sim.Vg)), Y(Math.min(pc, pmax*1.1)), 6, 0, 6.283); x.fill();
+}
+
+// ---------- readouts ----------
+let Fpk = [0,0], dVg = 0, lastVg = 0, roT = 0;
+function readouts(dt){
+  const P = sim.Pc/MM, pmax = geo.Pmax/MM, pct = P/pmax*100;
+  for (let k = 0; k < 2; k++) Fpk[k] = Math.max(sim.pist[k].F, Fpk[k] * Math.exp(-dt/Math.max(cfg.period,0.5)));
+  dVg += ((sim.Vg - lastVg)/Math.max(dt,1e-4) - dVg) * Math.min(1, dt/0.6); lastVg = sim.Vg;
+  roT -= dt; if (roT > 0) return; roT = 0.12;
+  $('#pv').textContent = Math.round(P); $('#pp').textContent = `${Math.round(pct)}% ${t('ofmax')} · ${(sim.Pc/1000).toFixed(2)} kPa`;
+  $('#pg').style.width = Math.max(0, Math.min(100, pct/1.1)) + '%'; $('#g90').style.left = (90/1.1)+'%'; $('#g70').style.left = (70/1.1)+'%';
+
+  const use10 = Math.max(0, sim.Vg - geo.Vg_at_P(0.9*geo.Pmax)), use30 = Math.max(0, sim.Vg - geo.Vg_at_P(0.7*geo.Pmax));
+  const pw = sim.pist.slice(0, cfg.nPist || 2).map(p => p.powAvg), fh = Math.max(...Fpk) / ui.lever / 9.80665;
+  const rows = [
+    ['reserve', `${L(sim.Vg).toFixed(1)} / ${L(geo.Vmax).toFixed(0)} l`],
+    ['usable', `${L(use10).toFixed(1)} / ${L(use30).toFixed(1)} l`],
+    ['demand', `${L(sim.demand).toFixed(2)} l/s`],
+    ['supply', `${L(sim.supplyAvg).toFixed(2)} l/s`],
+    ['bubbling', `${L(sim.bubbleAvg).toFixed(2)} l/s`],
+    ['power', `${Math.round(pw.reduce((u,v)=>u+v,0)/pw.length)} W`],
+    ['force', `${fh.toFixed(1)} kgf`],
+    ['slosh', cfg.dynamic ? `${HY.sloshFreq(geo, sim.Vg, sim.Vfixed, cfg.inertia).toFixed(2)} Hz` : '—'],
+  ];
+  $('#kv').innerHTML = rows.map(([k,v]) => `<dt>${t(k)}</dt><dd>${v}</dd>`).join('');
+  const ps = sim.pipeState, chip = (on, nm, s) => {
+    if (!on) return `<span class="chip">${t(nm)}: ${t('none')}</span>`;
+    const cls = s.mode==='ok'?'ok':(s.mode==='off'||s.mode==='choke'?'bad':'warn');
+    const c = Math.round(s.cents + (s.oct >= 0.5 ? 1200 : 0));
+    return `<span class="chip ${cls}">${t(nm)}: ${t(s.mode)} · ${c>=0?'+':''}${c} ¢</span>`; };
+  $('#chips').innerHTML = chip(cfg.labOn,'lab',ps.lab) + chip(cfg.reedOn,'reed',ps.reed);
+  let st = 'st_steady';
+  if (sim.bubbleAvg*1e3 > 0.2) st = 'st_bubble';
+  else if (sim.Vg < 0.03*geo.Vmax && (sim.keys.size || cfg.pump !== 'off')) st = 'st_flood';
+  else if (dVg*1e3 < -0.25) st = 'st_drain'; else if (dVg*1e3 > 0.25) st = 'st_rise';
+  $('#st').textContent = t(st); sticky(`${Math.round(P)} mm · ${Math.round(pct)}%`, pct/1.1, t(st));
+  $('#st').style.borderLeftColor = st==='st_drain'||st==='st_flood' ? C.warn : (st==='st_bubble' ? C.water2 : C.ok);
+}
+
+// ---------- settings panel ----------
+const mm = v => `${Math.round(v*1000)} mm`;
+const F = [
+ ['gGeom','shape','sel',()=>gp.shape,v=>gp.shape=v,'geo',null,['hemi','funnel','cyl','cone']],
+ ['gGeom','R','rng',()=>gp.R*1000,v=>gp.R=v/1000,'geo',v=>`${v} mm`,[60,600,2]],
+ ['gGeom','H','rng',()=>gp.H*1000,v=>gp.H=v/1000,'geo',v=>`${v} mm`,[30,700,5],()=>gp.shape==='cyl'||gp.shape==='cone'],
+ ['gGeom','dome','rng',()=>gp.domeRatio,v=>gp.domeRatio=v,'geo',v=>v.toFixed(2),[0.3,1,0.05],()=>gp.shape==='funnel'],
+ ['gGeom','skirt','rng',()=>gp.skirt*1000,v=>gp.skirt=v/1000,'geo',v=>`${v} mm`,[0,300,5],()=>gp.shape==='funnel'],
+ ['gGeom','ara','sel',()=>gp.ara,v=>gp.ara=v,'geo',null,['oct','circ']],
+ ['gGeom','clear','rng',()=>gp.clear*1000,v=>gp.clear=v/1000,'geo',v=>`${v} mm`,[0,200,1]],
+ ['gGeom','extra','rng',()=>gp.extra*1000,v=>gp.extra=v/1000,'geo',v=>`${v} mm`,[-300,500,1]],
+ ['gGeom','gap','rng',()=>gp.gap*1000,v=>gp.gap=v/1000,'geo',v=>`${v} mm`,[10,120,1]],
+ ['gGeom','chest','rng',()=>cfg.chest,v=>cfg.chest=v,'geo',v=>`${v} l`,[2,40,1]],
+ ['gPist','nPist','sel',()=>cfg.nPist===1?'p1':'p2',v=>cfg.nPist=v==='p1'?1:2,'pist',null,['p2','p1']],
+ ['gPist','pDiam','rng',()=>cfg.pDiam*1000,v=>cfg.pDiam=v/1000,'pist',v=>`${v} mm`,[120,400,5]],
+ ['gPist','pStroke','rng',()=>cfg.pStroke,v=>cfg.pStroke=v,'pist',v=>`${v} l`,[3,30,0.5]],
+ ['gPist','pDead','rng',()=>cfg.pDead,v=>cfg.pDead=v,'pist',v=>`${v} l`,[0.1,3,0.1]],
+ ['gPist','period','rng',()=>cfg.period,v=>cfg.period=v,'live',v=>`${v} s`,[0.8,6,0.1]],
+ ['gPist','valve','rng',()=>cfg.valve,v=>cfg.valve=v,'live',v=>`${v} cm²`,[5,80,1]],
+ ['gPist','lever','rng',()=>ui.lever,v=>ui.lever=v,'live',v=>`${v} : 1`,[1,8,0.5]],
+ ['gPipes','mese','sel',()=>String(ui.mese),v=>ui.mese=+v,'live',null,['220','377','440']],
+ ['gPipes','nLab','rng',()=>cfg.nLab,v=>cfg.nLab=v,'cfg',v=>`${v}`,[0,4,1]],
+ ['gPipes','labVoice','rng',()=>cfg.labVoice,v=>cfg.labVoice=v,'cfg',v=>`${v} mm`,[40,900,5]],
+ ['gPipes','labFlow','rng',()=>cfg.labFlow,v=>cfg.labFlow=v,'cfg',v=>`${v} l/s`,[0.5,8,0.1]],
+ ['gPipes','labSens','rng',()=>cfg.labSens,v=>cfg.labSens=v,'cfg',v=>`${v} ¢ / 2× p`,[-50,60,1]],
+ ['gPipes','nReed','rng',()=>cfg.nReed,v=>cfg.nReed=v,'cfg',v=>`${v}`,[0,4,1]],
+ ['gPipes','reedPre','sel',()=>ui.reedPre,v=>ui.reedPre=v,'cfg',null,[...Object.keys(REEDS),'custom']],
+ ['gPipes','reedLo','rng',()=>cfg.reedLo,v=>{cfg.reedLo=v;ui.reedPre='custom';if(cfg.reedHi<=v)cfg.reedHi=v+10;},'cfg',v=>`${v} mm`,[40,1200,5]],
+ ['gPipes','reedHi','rng',()=>cfg.reedHi,v=>{cfg.reedHi=v;ui.reedPre='custom';if(cfg.reedLo>=v)cfg.reedLo=v-10;},'cfg',v=>`${v} mm`,[60,1400,5]],
+ ['gPipes','reedFlow','rng',()=>cfg.reedFlow,v=>cfg.reedFlow=v,'cfg',v=>`${v} l/s`,[0.03,0.6,0.005]],
+ ['gPipes','reedSens','rng',()=>cfg.reedSens,v=>cfg.reedSens=v,'cfg',v=>`${v} ¢ / 2× p`,[-60,100,1]],
+ ['gPipes','tune','rng',()=>ui.tunePct,v=>ui.tunePct=v,'cfg',v=>`${v}% max`,[50,100,1]],
+ ['gDyn','dynamic','chk',()=>cfg.dynamic,v=>cfg.dynamic=v,'live'],
+ ['gDyn','inertia','rng',()=>cfg.inertia,v=>cfg.inertia=v,'live',v=>`${v.toFixed(2)}`,[0.25,4,0.05]],
+ ['gDyn','loss','rng',()=>cfg.loss,v=>cfg.loss=v,'live',v=>`${v.toFixed(1)}`,[0.2,6,0.1]],
+];
+function renderControls(){
+  const groups = ['gGeom','gPist','gPipes','gDyn'];
+  $('#ctl').innerHTML = groups.map(gname => `<fieldset><legend>${t(gname)}</legend>${gname==='gGeom'?'<div class="sum" id="sum"></div>':''}` +
+    F.filter(f => f[0]===gname).map(f => {
+      const [ , id, kind, get, , , fmt, opt, show] = f, vis = show && !show() ? ' hidden' : '';
+      if (kind==='sel') return `<div class="f"${vis}><label for="c_${id}">${t(id)}</label><span></span><select id="c_${id}">${opt.map(o=>`<option value="${o}"${String(get())===o?' selected':''}>${id==='mese'?(o==='377'?'≈377 Hz · Dion 89 cm':o+' Hz'):t(o)}</option>`).join('')}</select></div>`;
+      if (kind==='chk') return `<div class="f cb"><input type="checkbox" id="c_${id}"${get()?' checked':''}><label for="c_${id}">${t(id)}</label></div>`;
+      return `<div class="f"${vis}><label for="c_${id}">${t(id)}</label><output id="o_${id}">${fmt(get())}</output><input type="range" id="c_${id}" min="${opt[0]}" max="${opt[1]}" step="${opt[2]}" value="${get()}"></div>`;
+    }).join('') + '</fieldset>').join('');
+  for (const f of F) {
+    const [ , id, kind, get, set, eff, fmt] = f, el = $('#c_'+id);
+    const handler = () => {
+      const v = kind==='chk' ? el.checked : (kind==='sel' ? el.value : +el.value);
+      set(v); if (fmt) $('#o_'+id).textContent = fmt(+el.value);
+      if (preset !== 'custom') { preset = 'custom'; $('#preset').value = 'custom'; }
+      if (eff==='geo') rebuild(true); else if (eff==='pist') { sim.repist(); pumpUI(); save(); } else { syncCfg(); save(); }
+      if (id === 'shape') renderControls();
+      else if (id === 'reedPre') { for (const k of ['reedLo','reedHi']) { const g = F.find(q => q[1]===k); $('#c_'+k).value = g[3](); $('#o_'+k).textContent = g[6](g[3]()); } }
+      else if (id === 'reedLo' || id === 'reedHi') { $('#c_reedPre').value = 'custom'; for (const k of ['reedLo','reedHi']) { const g = F.find(q => q[1]===k); if (k !== id) $('#c_'+k).value = g[3](); $('#o_'+k).textContent = g[6](g[3]()); } }
+    };
+    el.addEventListener(kind==='rng' ? 'input' : 'change', handler);
+  }
+  renderSummary();
+}
+function renderSummary(){
+  const s = $('#sum'); if (!s) return;
+  const r = f => L(geo.reserve(f)).toFixed(1), br = geo.bronzeArea;
+  s.innerHTML = `<dl class="kv"><dt>${t('sumPmax')}</dt><dd>${Math.round(geo.Pmax/MM)} mmH₂O</dd><dt>${t('sumCap')}</dt><dd>${L(geo.Vmax).toFixed(1)} l</dd>` +
+    `<dt>${t('sumRes')}</dt><dd>${r(.1)} / ${r(.2)} / ${r(.3)} l</dd><dt>${t('sumWater')}</dt><dd>${Math.round(L(geo.waterAboveRim))} / ${Math.round(L(geo.waterTotal))} l</dd>` +
+    `<dt>${t('sumH')}</dt><dd>${(geo.araInnerH*100).toFixed(1)} cm</dd><dt>${t('sumBr')}</dt><dd>${br.toFixed(2)} m² ≈ ${Math.round(br*0.002*8500)} kg</dd></dl>`;
+}
+
+// ---------- check table ----------
+function checkTable(){
+  const B = o => HY.build(Object.assign(HY.defaults(), o)), mmv = g => g.Pmax/MM;
+  const g80 = B({R:.4}), g60 = B({R:.3}), g40 = B({R:.2});
+  const same = R => { let e = 0.653 - 1.632*R; for (let i = 0; i < 3; i++) { const g = B({R, extra:e}); e += 0.653 - g.Pmax/MM/1000; } return B({R, extra:e}); };
+  const f8a = same(.32), f8b = same(.256), f7 = B({R:.25, extra:.2414});
+  const c2 = B({shape:'cyl',R:.497,H:.06,ara:'circ',clear:.003}), c3 = B({shape:'cyl',R:.497,H:.06,ara:'circ',clear:.003,extra:.08});
+  let lo = .03, hi = .2; for (let i = 0; i < 30; i++) { const m = (lo+hi)/2; if (B({R:m,ara:'circ',clear:.0005}).Pmax/MM < 120) lo = m; else hi = m; }
+  const pArea = Math.PI*.1375**2, at71 = g80.perim*.71 + 2*g80.Aara + g80.shell;
+  const s = new HY.Sim(g80, HY.cfgDefaults()); s.run(20); let pw = 0, Fm = 0, n = 0; for (let i = 0; i < 8000; i++) { s.step(5e-4); pw += s.pist[0].pow + s.pist[1].pow; Fm = Math.max(Fm, s.pist[0].F); n++; }
+  const L1 = v => L(v).toFixed(1);
+  const rows = [
+    ['r1','653 mmH₂O',`${mmv(g80).toFixed(1)} mmH₂O`],['r2','134 l',`${L1(g80.Vmax)} l`],['r3','50 l',`${L1(g80.reserve(.3))} l`],['r4','17 l',`${L1(g80.reserve(.1))} l`],
+    ['r5','212 / 89 / 27 l',`${L1(g80.waterAboveRim)} / ${L1(g60.waterAboveRim)} / ${L1(g40.waterAboveRim)} l`],
+    ['r6','6.3 / 4.7 / 3.1%',`${(g80.compression*100).toFixed(2)} / ${(g60.compression*100).toFixed(2)} / ${(g40.compression*100).toFixed(2)}%`],
+    ['r7','153 / 107 l',`${L1(f8a.waterAboveRim)} / ${L1(f8b.waterAboveRim)} l`],['r8','7 / 13 l',`${L1(f7.reserve(.1))} / ${L1(f7.reserve(.2))} l`],
+    ['r9','14 l',`${L1(c2.reserve(.3))} l`],['r10','23.5 / ≈ 8 l',`${L1(c3.reserve(.3))} / ${L1(c3.reserve(.1))} l`],
+    ['r11','7.2 cm',`${(lo*100).toFixed(1)} cm`],['r12','≈ 76 cm',`${(g80.araInnerH*100).toFixed(1)} cm`],['r13','3.95 m²',`${at71.toFixed(2)} m²`],
+    ['r14','≈ 17 l',`${L1(pArea*(.385-.275/3))} l`],
+    ['x1','—',`${Math.round(pw/n/2)} W`,1],['x2','—',`${Math.round(Fm)} N (${(Fm/9.80665).toFixed(0)} kgf)`,1],['x3','—',`${HY.sloshFreq(g80, g80.Vmax*0.9, 0.01, 1).toFixed(2)} Hz`,1],
+  ];
+  $('#chk').innerHTML = `<thead><tr><th>${t('cCase')}</th><th class="n">${t('cHagel')}</th><th class="n">${t('cModel')}</th></tr></thead><tbody>` +
+    rows.map(r => `<tr${r[3]?' class="ext"':''}><td>${t(r[0])}</td><td class="n">${r[1]}</td><td class="n${r[3]?'':' hit'}">${r[2]}</td></tr>`).join('') + '</tbody>';
+}
+
+function sticky(a, pct, b){ $('#sP').textContent = a; $('#sG').style.width = Math.max(0, Math.min(100, pct)) + '%'; $('#sS').textContent = b; }
+// ---------- audio ----------
+let ac = null, master = null, labWave = null; const voices = new Map();
+function ensureAudio(){
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = ui.sound ? 0.8 : 0;
+    master.connect(comp); comp.connect(ac.destination);
+    labWave = ac.createPeriodicWave(new Float32Array([0,0,0,0,0,0]), new Float32Array([0,1,0.32,0.14,0.06,0.03]));
+  } catch (e) { ac = null; }
+}
+function voiceOn(i){
+  if (!ac || voices.has(i)) return;
+  const lo = ac.createOscillator(), lg = ac.createGain(); lo.setPeriodicWave(labWave); lg.gain.value = 0; lo.connect(lg); lg.connect(master);
+  const ro = ac.createOscillator(), rf = ac.createBiquadFilter(), rg = ac.createGain(); ro.type = 'sawtooth'; rf.type = 'lowpass'; rf.Q.value = 0.8; rg.gain.value = 0; ro.connect(rf); rf.connect(rg); rg.connect(master);
+  lo.start(); ro.start(); voices.set(i, {lo,lg,ro,rf,rg});
+}
+function voiceOff(i){ const v = voices.get(i); if (!v) return; const n = ac.currentTime; v.lg.gain.setTargetAtTime(0,n,0.03); v.rg.gain.setTargetAtTime(0,n,0.02); v.lo.stop(n+0.3); v.ro.stop(n+0.3); voices.delete(i); }
+function audioTick(){
+  if (!ac) return;
+  for (const i of sim.keys) voiceOn(i);
+  for (const i of [...voices.keys()]) if (!sim.keys.has(i)) voiceOff(i);
+  const n = ac.currentTime, ps = sim.pipeState, f0 = ui.mese/2;
+  for (const [i, v] of voices) {
+    const f = f0*RAT[i];
+    const lf = f * 2**(ps.lab.cents/1200) * (ps.lab.oct >= 0.5 ? 2 : 1), rfq = f * 2**(ps.reed.cents/1200);
+    v.lo.frequency.setTargetAtTime(Math.min(lf, 8000), n, 0.015); v.ro.frequency.setTargetAtTime(Math.min(rfq, 8000), n, 0.015);
+    v.lg.gain.setTargetAtTime(cfg.labOn ? ps.lab.amp*0.16*Math.sqrt(cfg.nLab) : 0, n, 0.02);
+    v.rg.gain.setTargetAtTime(cfg.reedOn ? ps.reed.amp*0.09*Math.sqrt(cfg.nReed) : 0, n, 0.02);
+    v.rf.frequency.setTargetAtTime(900 + 2600*ps.reed.amp, n, 0.05);
+  }
+}
+
+// ---------- keyboard ----------
+function renderKeys(){ $('#kbd').innerHTML = KEYS.map((k,i) => `<div class="key" data-i="${i}" role="button" aria-label="${GR[i]}">${k}</div>`).join(''); }
+function press(i, on){
+  ensureAudio(); stopPattern();
+  if (ui.latch) { if (on) { sim.keys.has(i) ? sim.keys.delete(i) : sim.keys.add(i); } }
+  else on ? sim.keys.add(i) : sim.keys.delete(i);
+  if (on) $('#kname').textContent = `${GR[i]} (${KEYS[i]})`;
+}
+function keyVisual(){
+  const ps = sim.pipeState; const best = (cfg.reedOn && ps.reed.mode==='ok') || (cfg.labOn && ps.lab.mode==='ok') ? 'ok' : ((cfg.reedOn && ps.reed.amp>0.05) || (cfg.labOn && ps.lab.amp>0.05) ? 'warn' : 'bad');
+  for (const el of document.querySelectorAll('.key')) { const on = sim.keys.has(+el.dataset.i); el.className = 'key' + (on ? ' on ' + best : ''); }
+}
+let pat = null;
+const PAT = [[[0],.5],[[4],.5],[[7],.5],[[11],.5],[[14],.5],[[],.4],[[0,4,7],1.6],[[],.6],[[0,4,7,11,14],2.4],[[],1.2],[[...Array(15).keys()],3],[[],2.5],[[7],.6],[[3,7],.6],[[0,3,7],2]];
+function startPattern(){ ensureAudio(); pat = {i:0, t:sim.t}; sim.keys = new Set(PAT[0][0]); $('#pat').textContent = t('patstop'); }
+function stopPattern(){ if (!pat) return; pat = null; sim.keys.clear(); $('#pat').textContent = t('pattern'); }
+function patTick(){ if (!pat) return; if (sim.t - pat.t >= PAT[pat.i][1]) { pat.t = sim.t; pat.i++; if (pat.i >= PAT.length) { stopPattern(); return; } sim.keys = new Set(PAT[pat.i][0]); } }
+
+// ---------- static text ----------
+function renderText(){
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  if (pat) $('#pat').textContent = t('patstop');
+  $('#preset').innerHTML = ['large','small','col','heron','cyl','low','custom'].map(k => `<option value="${k}"${k===preset?' selected':''}>${t('pre_'+k)}</option>`).join('');
+  $('#notes').innerHTML = ['n1','n2','n3','n4','n5'].map(k => `<p>${t(k)}</p>`).join('') + `<p class="note">${t('src')}</p>`;
+  $('#lEN').setAttribute('aria-pressed', lang==='en'); $('#lZH').setAttribute('aria-pressed', lang==='zh');
+  renderControls(); checkTable();
+  for (const M of MODS) M.renderText();
+  for (const a of document.querySelectorAll('#tabs a')) a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false');
+}
+function pumpUI(){
+  for (const [id, m] of [['#mA','auto'],['#mM','manual'],['#mO','off']]) $(id).setAttribute('aria-pressed', cfg.pump===m);
+  $('#sL').hidden = cfg.pump !== 'manual'; $('#sR').hidden = cfg.pump !== 'manual' || cfg.nPist === 1;
+}
+
+// ---------- shared helpers for the extra tabs ----------
+function ctlBuild(el, groups, onAny) {
+  el.innerHTML = groups.map(([gk, list]) => `<fieldset><legend>${t(gk)}</legend>` + list.map(d => {
+    const vis = d.show && !d.show() ? ' hidden' : '';
+    if (d.kind === 'sel') return `<div class="f"${vis}><label for="${d.id}">${t(d.lk)}</label><span></span><select id="${d.id}">${d.opts.map(o => `<option value="${o[0]}"${String(d.get()) === String(o[0]) ? ' selected' : ''}>${o[1]()}</option>`).join('')}</select></div>`;
+    if (d.kind === 'chk') return `<div class="f cb"${vis}><input type="checkbox" id="${d.id}"${d.get() ? ' checked' : ''}><label for="${d.id}">${t(d.lk)}</label></div>`;
+    return `<div class="f"${vis}><label for="${d.id}">${t(d.lk)}</label><output id="o_${d.id}">${d.fmt(d.get())}</output><input type="range" id="${d.id}" min="${d.r[0]}" max="${d.r[1]}" step="${d.r[2]}" value="${d.get()}"></div>`;
+  }).join('') + '</fieldset>').join('');
+  for (const [, list] of groups) for (const d of list) {
+    const el2 = document.getElementById(d.id); if (!el2) continue;
+    el2.addEventListener(d.kind === 'rng' ? 'input' : 'change', () => {
+      const v = d.kind === 'chk' ? el2.checked : (d.kind === 'sel' ? el2.value : +el2.value);
+      d.set(v); if (d.fmt) { const o = document.getElementById('o_' + d.id); if (o) o.textContent = d.fmt(+el2.value); }
+      onAny(d);
+    });
+  }
+}
+function traceDraw(cv, arr, span, ymin, ymax, refs) {
+  const [x, W, H] = fitCanvas(cv); const m = { l: 50, r: 12, t: 24, b: 40 };
+  if (!arr.length) return;
+  const t1 = arr[arr.length - 1][0];
+  const X = v => m.l + (v + span) / span * (W - m.l - m.r), Y = v => H - m.b - (v - ymin) / (ymax - ymin) * (H - m.t - m.b);
+  x.strokeStyle = C.line; x.lineWidth = 1; x.fillStyle = C.mute; x.font = '13px "Noto Sans",sans-serif';
+  const ys = niceStep(ymax - ymin, H < 240 ? 4 : 5);
+  x.textAlign = 'right'; x.textBaseline = 'middle';
+  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax + 1e-9; v += ys) { x.beginPath(); x.moveTo(m.l, Y(v)); x.lineTo(W - m.r, Y(v)); x.stroke(); x.fillText(String(Math.round(v)), m.l - 6, Y(v)); }
+  x.textAlign = 'center'; x.textBaseline = 'top';
+  const xs = niceStep(span, W < 520 ? 3 : 6);
+  for (let v = -Math.floor(span / xs) * xs; v <= 1e-9; v += xs) x.fillText(String(Math.round(v * 10) / 10), X(v), H - m.b + 5);
+  x.textAlign = 'left'; x.fillText('mmH₂O', m.l, 2); x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillText('s', W - m.r, H - 2);
+  for (const r of refs || []) {
+    if (r.v < ymin || r.v > ymax) continue;
+    x.setLineDash([5, 4]); x.strokeStyle = r.col; x.beginPath(); x.moveTo(m.l, Y(r.v)); x.lineTo(W - m.r, Y(r.v)); x.stroke(); x.setLineDash([]);
+    x.fillStyle = r.col; x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillText(r.label, W - m.r - 2, Y(r.v) - 2);
+  }
+  x.strokeStyle = C.water; x.lineWidth = 2; x.beginPath(); let f = true;
+  for (const s of arr) { if (s[0] < t1 - span) continue; const px = X(s[0] - t1), py = Y(Math.max(ymin, Math.min(ymax, s[1]))); f ? x.moveTo(px, py) : x.lineTo(px, py); f = false; }
+  x.stroke();
+}
+function chipFor(nameKey, s, on) {
+  if (!on) return `<span class="chip">${t(nameKey)}: ${t('none')}</span>`;
+  const cls = s.mode === 'ok' ? 'ok' : (s.mode === 'off' || s.mode === 'choke' ? 'bad' : 'warn');
+  const c = Math.round((s.cents || 0) + ((s.oct || 0) >= 0.5 ? 1200 : 0));
+  return `<span class="chip ${cls}">${t(nameKey)}: ${t(s.mode)} · ${c >= 0 ? '+' : ''}${c} ¢</span>`;
+}
+function mkVoice(kind) { // returns a voice object on the shared audio graph
+  if (!ac) return null;
+  const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+  if (kind === 'reed') { o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 2600; f.Q.value = 0.8; }
+  else { o.setPeriodicWave(labWave); f.type = 'lowpass'; f.frequency.value = 9000; }
+  g.gain.value = 0; o.connect(f); f.connect(g); g.connect(master); o.start();
+  return { o, f, g, kind };
+}
+function killVoice(v) { if (!v || !ac) return; const n = ac.currentTime; v.g.gain.setTargetAtTime(0, n, 0.02); v.o.stop(n + 0.2); }
+const reedOpts = () => [...Object.keys(REEDS).map(k => [k, () => t(k)]), ['custom', () => t('custom')]];
+
+// ---------- tab: Heron 1.43 wind organ ----------
+const HWU = (() => {
+  Object.assign(T.en, {
+    hw_tab: 'Heron’s wind organ', hw_h: 'Heron’s wind organ (Pneumatica 1.43)',
+    hw_lead: 'A wind wheel turns a drum with pegs; each peg lifts the piston, which then drops under its own weight and drives the air into the pipes. Pressure is simply weight ÷ piston area.',
+    hw_static: 'Weight ÷ area', hw_lifts: 'Lifts per second', hw_stall: 'wind too weak, wheel slowed', hw_wind: 'Wind power caught / needed',
+    hw_speak: 'Time the pipes speak', hw_flow: 'Mean air to pipes', hw_rpm: 'Wheel speed',
+    hw_gWind: 'Wind and wheel', hw_gPist: 'Piston', hw_gPipe: 'Pipes',
+    hw_v: 'Wind speed', hw_Rw: 'Wheel radius', hw_lam: 'Tip-speed ratio', hw_Cp: 'Share of wind power caught', hw_pegs: 'Pegs on the drum (σκυτάλια)',
+    hw_D: 'Piston diameter', hw_M: 'Piston weight', hw_S: 'Stroke', hw_valve: 'Intake valve (not in Heron’s text; 0 = none)', hw_leak: 'Loose fit around piston (εὐλύτως)',
+    hw_nPipe: 'Pipes sounding together', hw_kind: 'Pipe type', hw_voice: 'Labial pipes voiced for', hw_f0: 'Pitch of the lowest pipe',
+    hw_pre: 'Configuration', hw_pre_asWritten: 'As written: light piston, one labial pipe', hw_pre_reeds: 'Hydraulis pressure (5 kg on 10 cm), three reed pipes',
+    hw_pre_labHigh: 'Hydraulis pressure, three labial pipes', hw_pre_noValve: 'Light piston, no intake valve', hw_pre_custom: 'Custom',
+    hw_st_ok: 'The pipes speak in pulses, one per peg.', hw_st_stall: 'The wind cannot lift this weight as often as the pegs ask: the wheel slows.', hw_st_calm: 'Too little wind: the piston waits at the bottom.',
+    hw_st_starve: 'The pipes draw air faster than a falling piston can supply it: pressure never builds.',
+    hw_n1: '<b>Source.</b> Heron, <i>Pneumatica</i> 1.43 (ed. W. Schmidt, Teubner 1899): pegs on the drum Υ strike the plate ΞΟ at intervals (ἐκ διαλείμματος), the piston ΚΛ falls and squeezes the air in the box ΗΘ into the pipes. Heron gives no dimensions; every size here is adjustable.',
+    hw_n2: '<b>Added assumptions.</b> Wheel power = ½ρAv³ × share caught (about 5% for a paddle wheel); each lift costs weight × stroke. Heron mentions no intake valve, so without one the box refills backwards through the pipes and the loose piston; switch the valve off to see the violent swings that causes. Pipe air use is the same as in the hydraulis tab.',
+    hw_n3: '<b>What it shows.</b> Weight sets the pressure, but only reeds make a weight-driven box last: three labial pipes voiced for hydraulis pressure empty a falling piston faster than it can fall, and never reach their pressure.',
+  });
+  Object.assign(T.zh, {
+    hw_tab: 'Heron 風車風琴', hw_h: 'Heron 風車風琴（Pneumatica 1.43）',
+    hw_lead: '風輪帶動一個帶小樁的鼓輪；每根小樁把活塞頂起，活塞再靠自重落下，把空氣壓進音管。風壓就是重量除以活塞面積。',
+    hw_static: '重量 ÷ 面積', hw_lifts: '每秒頂起次數', hw_stall: '風力不足，風輪變慢', hw_wind: '捕獲 / 所需風功率',
+    hw_speak: '音管發聲時間比例', hw_flow: '平均供氣', hw_rpm: '風輪轉速',
+    hw_gWind: '風與風輪', hw_gPist: '活塞', hw_gPipe: '音管',
+    hw_v: '風速', hw_Rw: '風輪半徑', hw_lam: '葉尖速比', hw_Cp: '風能捕獲比例', hw_pegs: '鼓輪上的小樁（σκυτάλια）',
+    hw_D: '活塞直徑', hw_M: '活塞重量', hw_S: '衝程', hw_valve: '進氣閥（Heron 原文未提；0 = 無）', hw_leak: '活塞鬆配的縫隙（εὐλύτως）',
+    hw_nPipe: '同時發聲的音管', hw_kind: '音管類型', hw_voice: '唇管整音壓力', hw_f0: '最低音管音高',
+    hw_pre: '配置', hw_pre_asWritten: '照原文：輕活塞、一根唇管', hw_pre_reeds: '水風琴壓力（10 cm 活塞 5 kg）、三根簧管',
+    hw_pre_labHigh: '水風琴壓力、三根唇管', hw_pre_noValve: '輕活塞、無進氣閥', hw_pre_custom: '自訂',
+    hw_st_ok: '音管隨每根小樁一頓一頓地響。', hw_st_stall: '風力撐不起小樁要求的頻率：風輪被拖慢。', hw_st_calm: '風太小：活塞停在底部等待。',
+    hw_st_starve: '音管耗氣比活塞下落供氣還快：壓力始終建立不起來。',
+    hw_n1: '<b>來源。</b>Heron《Pneumatica》1.43（W. Schmidt 校本，Teubner 1899）：鼓輪 Υ 上的小樁間歇地（ἐκ διαλείμματος）敲擊板 ΞΟ，活塞 ΚΛ 落下，把盒 ΗΘ 裡的空氣壓進音管。Heron 沒有給任何尺寸，這裡所有尺寸都可調。',
+    hw_n2: '<b>補充的假設。</b>風輪功率 = ½ρAv³ × 捕獲比例（槳葉式約 5%）；每次頂起耗功 = 重量 × 衝程。Heron 沒提進氣閥，沒有的話盒子只能從音管和鬆配的活塞縫倒吸回氣；把閥關掉就能看到由此造成的劇烈壓力擺動。音管耗氣與水風琴頁相同。',
+    hw_n3: '<b>結果。</b>重量決定壓力，但只有簧管能讓靠重量驅動的氣盒撐得住：三根按水風琴壓力整音的唇管，耗氣比活塞下落還快，壓力根本到不了。',
+  });
+  const PRE = {
+    asWritten: { D: 0.20, M: 2.0, S: 0.20, nPipe: 1, kind: 'lab', labVoice: 64, valve: 20 },
+    reeds: { D: 0.10, M: 5.0, S: 0.20, nPipe: 3, kind: 'reed', labVoice: 640, valve: 20 },
+    labHigh: { D: 0.10, M: 5.0, S: 0.20, nPipe: 3, kind: 'lab', labVoice: 640, valve: 20 },
+    noValve: { D: 0.20, M: 2.0, S: 0.20, nPipe: 1, kind: 'lab', labVoice: 64, valve: 0 },
+  };
+  let c = HWE.defaults(), ui = { pre: 'asWritten', slow: false, reedPre: 'paestum' };
+  try { const s = JSON.parse(localStorage.getItem('hydraulis-hw')); if (s) { Object.assign(c, s.c); Object.assign(ui, s.ui); } } catch (e) {}
+  let sim = new HWE.Sim(c); sim.run(3);
+  const save = () => { try { localStorage.setItem('hydraulis-hw', JSON.stringify({ c, ui })); } catch (e) {} };
+  const tr = []; let roT = 0, voices = [];
+  const root = $('#tab-heron-wind');
+  root.innerHTML = `
+  <section class="band" style="padding-top:8px"><div class="wrap">
+    <h2 data-t="hw_h"></h2><p class="note" data-t="hw_lead" style="margin:0 0 12px;max-width:70ch"></p>
+    <div class="stage">
+      <div class="fig"><canvas id="hwFig" aria-label="Heron wind organ"></canvas></div>
+      <div class="side">
+        <div><div class="note" data-t="pressure"></div><div class="big"><b id="hwP">—</b><span>mmH₂O</span><span id="hwPP"></span></div>
+        <div class="gauge" style="margin-top:8px"><i id="hwG"></i></div></div>
+        <div class="status" id="hwSt"></div><dl class="kv" id="hwKv"></dl><div class="chips" id="hwChips"></div>
+      </div>
+    </div></div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <div class="row"><label for="hwPre" class="note" data-t="hw_pre"></label><select id="hwPre"></select><button id="hwSlow" aria-pressed="false" data-t="slow"></button></div>
+    <h2 style="margin-top:20px" data-t="trace"></h2><div class="chart"><canvas id="hwTr"></canvas></div>
+    <h2 style="margin-top:20px" data-t="settings"></h2><div class="ctl" id="hwCtl"></div>
+    <div class="notes" id="hwNotes" style="margin-top:20px"></div>
+  </div></section>`;
+  const groups = () => [
+    ['hw_gWind', [
+      { id: 'hw_v', lk: 'hw_v', kind: 'rng', r: [0, 15, 0.5], get: () => c.v, set: v => c.v = v, fmt: v => `${v} m/s` },
+      { id: 'hw_Rw', lk: 'hw_Rw', kind: 'rng', r: [0.2, 1.5, 0.05], get: () => c.Rw, set: v => c.Rw = v, fmt: v => `${Math.round(v * 100)} cm` },
+      { id: 'hw_lam', lk: 'hw_lam', kind: 'rng', r: [0.2, 1.5, 0.05], get: () => c.lam, set: v => c.lam = v, fmt: v => v.toFixed(2) },
+      { id: 'hw_Cp', lk: 'hw_Cp', kind: 'rng', r: [0.01, 0.2, 0.01], get: () => c.Cp, set: v => c.Cp = v, fmt: v => `${Math.round(v * 100)}%` },
+      { id: 'hw_pegs', lk: 'hw_pegs', kind: 'rng', r: [1, 8, 1], get: () => c.pegs, set: v => c.pegs = v, fmt: v => `${v}` },
+    ]],
+    ['hw_gPist', [
+      { id: 'hw_D', lk: 'hw_D', kind: 'rng', r: [0.05, 0.4, 0.005], get: () => c.D, set: v => c.D = v, fmt: v => `${Math.round(v * 1000)} mm`, re: 1 },
+      { id: 'hw_M', lk: 'hw_M', kind: 'rng', r: [0.1, 40, 0.1], get: () => c.M, set: v => c.M = v, fmt: v => `${v.toFixed(1)} kg` },
+      { id: 'hw_S', lk: 'hw_S', kind: 'rng', r: [0.05, 0.5, 0.01], get: () => c.S, set: v => c.S = v, fmt: v => `${Math.round(v * 100)} cm` },
+      { id: 'hw_valve', lk: 'hw_valve', kind: 'rng', r: [0, 40, 1], get: () => c.valve, set: v => c.valve = v, fmt: v => `${v} cm²` },
+      { id: 'hw_leak', lk: 'hw_leak', kind: 'rng', r: [0, 3, 0.05], get: () => c.leak, set: v => c.leak = v, fmt: v => `${v.toFixed(2)} cm²` },
+    ]],
+    ['hw_gPipe', [
+      { id: 'hw_kind', lk: 'hw_kind', kind: 'sel', opts: [['lab', () => t('lab')], ['reed', () => t('reed')]], get: () => c.kind, set: v => c.kind = v, re: 1 },
+      { id: 'hw_nPipe', lk: 'hw_nPipe', kind: 'rng', r: [1, 4, 1], get: () => c.nPipe, set: v => c.nPipe = v, fmt: v => `${v}` },
+      { id: 'hw_voice', lk: 'hw_voice', kind: 'rng', r: [40, 900, 5], get: () => c.labVoice, set: v => c.labVoice = v, fmt: v => `${v} mm`, show: () => c.kind === 'lab' },
+      { id: 'hw_reedPre', lk: 'reedPre', kind: 'sel', opts: reedOpts(), get: () => ui.reedPre, set: v => { ui.reedPre = v; if (v !== 'custom') [c.reedLo, c.reedHi] = REEDS[v]; }, show: () => c.kind === 'reed' },
+      { id: 'hw_f0', lk: 'hw_f0', kind: 'rng', r: [110, 660, 1], get: () => c.f0, set: v => c.f0 = v, fmt: v => `${v} Hz` },
+    ]],
+  ];
+  function controls() {
+    ctlBuild($('#hwCtl'), groups(), d => {
+      if (ui.pre !== 'custom') { ui.pre = 'custom'; $('#hwPre').value = 'custom'; }
+      if (d.re) { const keepT = sim.t; sim = new HWE.Sim(c); sim.t = keepT; if (d.id === 'hw_kind') controls(); }
+      save();
+    });
+  }
+  function renderText() {
+    $('#hwPre').innerHTML = ['asWritten', 'reeds', 'labHigh', 'noValve', 'custom'].map(k => `<option value="${k}"${k === ui.pre ? ' selected' : ''}>${t('hw_pre_' + k)}</option>`).join('');
+    $('#hwNotes').innerHTML = ['hw_n1', 'hw_n2', 'hw_n3'].map(k => `<p>${t(k)}</p>`).join('');
+    controls();
+  }
+  $('#hwPre').onchange = e => { const k = e.target.value; ui.pre = k; if (PRE[k]) { Object.assign(c, PRE[k]); sim = new HWE.Sim(c); tr.length = 0; } controls(); save(); };
+  $('#hwSlow').onclick = () => { ui.slow = !ui.slow; $('#hwSlow').setAttribute('aria-pressed', ui.slow); };
+
+  function draw() {
+    const [x, W, H] = fitCanvas($('#hwFig'));
+    const s = Math.min(W / 1000, H / 560), ox = (W - 1000 * s) / 2, oy = (H - 560 * s) / 2;
+    const X = v => ox + v * s, Y = v => oy + v * s;
+    const r = sim.rates();
+    // wind
+    x.strokeStyle = C.mute; x.lineWidth = 2; x.setLineDash([14, 10]); x.lineDashOffset = reduce.matches ? 0 : -(sim.t * c.v * 12) % 24;
+    for (const yy of [170, 250, 330]) { x.beginPath(); x.moveTo(X(10), Y(yy)); x.lineTo(X(70), Y(yy)); x.stroke(); }
+    x.setLineDash([]);
+    if (c.v > 0) label(x, `${c.v} m/s`, X(40), Y(130), 'center', C.mute, 13);
+    // wheel Φ
+    const wx = 185, wy = 250, wr = 105;
+    x.strokeStyle = C.wood; x.lineWidth = Math.max(2, 6 * s);
+    for (let i = 0; i < 6; i++) { const a = sim.ang + i * Math.PI / 3; x.beginPath(); x.moveTo(X(wx), Y(wy)); x.lineTo(X(wx + wr * Math.cos(a)), Y(wy + wr * Math.sin(a))); x.stroke();
+      x.save(); x.translate(X(wx + wr * 0.78 * Math.cos(a)), Y(wy + wr * 0.78 * Math.sin(a))); x.rotate(a); x.fillStyle = C.bronze2; x.strokeStyle = C.bronze; x.lineWidth = 1.5; x.fillRect(-22 * s, -14 * s, 44 * s, 28 * s); x.strokeRect(-22 * s, -14 * s, 44 * s, 28 * s); x.restore(); }
+    x.fillStyle = C.ink; x.beginPath(); x.arc(X(wx), Y(wy), 6 * s, 0, 6.283); x.fill();
+    // axle Σ to drum Υ
+    const dx = 360, dy = 250, dr = 48;
+    x.strokeStyle = C.ink; x.lineWidth = 3 * s; x.beginPath(); x.moveTo(X(wx), Y(wy)); x.lineTo(X(dx), Y(dy)); x.stroke();
+    x.fillStyle = C.panel; x.strokeStyle = C.wood; x.lineWidth = 3 * s; x.beginPath(); x.arc(X(dx), Y(dy), dr * s, 0, 6.283); x.fill(); x.stroke();
+    const pegAng0 = sim.phase * 2 * Math.PI / c.pegs; // drum turns 1/pegs per lift
+    for (let i = 0; i < c.pegs; i++) { const a = -pegAng0 * 1 + i * 2 * Math.PI / c.pegs - Math.PI / 2; x.fillStyle = C.bronze; x.beginPath(); x.arc(X(dx + (dr + 9) * Math.cos(a)), Y(dy + (dr + 9) * Math.sin(a)), 7 * s, 0, 6.283); x.fill(); }
+    // lever ΝΞ about the axis ΡΠ, plate ΞΟ resting on the pegs
+    const px = 600, cylTop = 190, cylBot = 460, cylW = 150;
+    const frac = sim.x / c.S, pistY = cylBot - 30 - frac * (cylBot - cylTop - 70);
+    const pivX = 470, pivY = 150, nX = px, nY = pistY - 150;
+    const xiX = 2 * pivX - nX, xiY = 2 * pivY - nY;
+    x.strokeStyle = C.wood; x.lineWidth = Math.max(3, 8 * s); x.beginPath(); x.moveTo(X(xiX), Y(xiY)); x.lineTo(X(nX), Y(nY)); x.stroke();
+    x.fillStyle = sim.lift ? C.ok : C.bronze; x.fillRect(X(xiX - 26), Y(xiY - 6), 52 * s, 12 * s);
+    x.fillStyle = C.ink; x.beginPath(); x.arc(X(pivX), Y(pivY), 6 * s, 0, 6.283); x.fill();
+    x.strokeStyle = C.mute; x.lineWidth = 2 * s; x.beginPath(); x.moveTo(X(pivX), Y(pivY)); x.lineTo(X(pivX), Y(520)); x.stroke();
+    // rod ΜΝ and piston ΚΛ in box ΗΘ
+    x.strokeStyle = C.wood; x.lineWidth = Math.max(3, 8 * s); x.beginPath(); x.moveTo(X(nX), Y(nY)); x.lineTo(X(px), Y(pistY)); x.stroke();
+    const P = sim.P / HWE.MM, pr = Math.max(0, Math.min(1, P / Math.max(sim.Pstatic / HWE.MM * 1.6, 1)));
+    x.fillStyle = C.air; x.fillRect(X(px - cylW / 2), Y(pistY), cylW * s, (cylBot - pistY) * s);
+    x.globalAlpha = 0.2 + 0.7 * pr; x.fillStyle = P < 0 ? C.warn : C.water2; x.fillRect(X(px - cylW / 2), Y(pistY), cylW * s, (cylBot - pistY) * s); x.globalAlpha = 1;
+    x.fillStyle = C.bronze; x.fillRect(X(px - cylW / 2 + 3), Y(pistY - 22), (cylW - 6) * s, 22 * s);
+    label(x, `${c.M.toFixed(1)} kg`, X(px), Y(pistY - 40), 'center', C.ink, 13);
+    x.strokeStyle = C.bronze; x.lineWidth = Math.max(2, 4 * s); x.strokeRect(X(px - cylW / 2), Y(cylTop), cylW * s, (cylBot - cylTop) * s);
+    // pipes EZ, ΔE, ΒΓ and the auloi Α
+    const on = sim.st.amp > 0.05, col = on ? stCol(sim.st.mode) : C.panel;
+    x.strokeStyle = sim.Q > 1e-5 ? C.water2 : C.mute; x.lineWidth = Math.max(3, 10 * s);
+    x.beginPath(); x.moveTo(X(px + cylW / 2), Y(cylBot - 20)); x.lineTo(X(790), Y(cylBot - 20)); x.lineTo(X(790), Y(300)); x.lineTo(X(980), Y(300)); x.stroke();
+    for (let i = 0; i < c.nPipe; i++) { const ppx = 830 + i * 40, len = 210 / ([1, 4 / 3, 3 / 2, 2][i]);
+      x.fillStyle = col; x.strokeStyle = C.bronze; x.lineWidth = 1.5;
+      if (c.kind === 'reed') { x.beginPath(); x.moveTo(X(ppx - 9), Y(292)); x.lineTo(X(ppx - 15), Y(292 - len)); x.lineTo(X(ppx + 15), Y(292 - len)); x.lineTo(X(ppx + 9), Y(292)); x.closePath(); x.fill(); x.stroke(); }
+      else { x.fillRect(X(ppx - 12), Y(292 - len), 24 * s, len * s); x.strokeRect(X(ppx - 12), Y(292 - len), 24 * s, len * s); }
+    }
+    label(x, 'ἀνεμούριον Φ', X(wx), Y(wy + wr + 40), 'center', C.mute, 13);
+    label(x, 'πυξὶς ΗΘ', X(px), Y(cylBot + 24), 'center', C.mute, 13);
+    label(x, 'αὐλοί Α', X(890), Y(330), 'center', C.mute, 13);
+    if (r.stalled) label(x, t('hw_stall'), X(wx), Y(40), 'center', C.warn, 13);
+  }
+  function read(dt) {
+    roT -= dt; if (roT > 0) return; roT = 0.12;
+    const P = sim.P / HWE.MM, Ps = sim.Pstatic / HWE.MM, r = sim.rates();
+    $('#hwP').textContent = Math.round(P); $('#hwPP').textContent = `${t('hw_static')}: ${Math.round(Ps)} mm`;
+    $('#hwG').style.width = Math.max(0, Math.min(100, P / (Ps * 2) * 100)) + '%';
+    const rows = [
+      ['hw_static', `${Math.round(Ps)} mmH₂O`], ['hw_lifts', `${r.f.toFixed(2)}${r.stalled ? ' ⚠' : ''}`], ['hw_rpm', `${Math.round(r.n * 60)} /min`],
+      ['hw_wind', `${r.Pav.toFixed(1)} / ${r.need.toFixed(1)} W`], ['hw_speak', `${Math.round(sim.speakAvg * 100)}%`], ['hw_flow', `${(sim.Qavg * 1e3).toFixed(2)} l/s`],
+    ];
+    $('#hwKv').innerHTML = rows.map(([k, v]) => `<dt>${t(k)}</dt><dd>${v}</dd>`).join('');
+    $('#hwChips').innerHTML = chipFor(c.kind === 'reed' ? 'reed' : 'lab', sim.st, true);
+    let st = 'hw_st_ok';
+    if (r.f < 0.05) st = 'hw_st_calm'; else if (sim.speakAvg < 0.05 && sim.Qavg > 0) st = 'hw_st_starve'; else if (r.stalled) st = 'hw_st_stall';
+    $('#hwSt').textContent = t(st);
+    sticky(`${Math.round(P)} mm`, P / (Ps * 2) * 100, t(st));
+  }
+  function audio() {
+    if (!ac) return;
+    while (voices.length > c.nPipe) killVoice(voices.pop());
+    for (let i = 0; i < c.nPipe; i++) { if (!voices[i] || voices[i].kind !== c.kind) { killVoice(voices[i]); voices[i] = mkVoice(c.kind); } }
+    const n = ac.currentTime, s = sim.st;
+    voices.forEach((v, i) => { if (!v) return;
+      const f = c.f0 * [1, 4 / 3, 3 / 2, 2][i] * 2 ** ((s.cents || 0) / 1200) * ((s.oct || 0) >= 0.5 ? 2 : 1);
+      v.o.frequency.setTargetAtTime(Math.min(f, 8000), n, 0.01); v.g.gain.setTargetAtTime((s.amp || 0) * 0.14 / Math.sqrt(c.nPipe), n, 0.012); });
+  }
+  function frame(dtw) {
+    const sdt = dtw * (ui.slow ? 0.2 : 1), k = Math.max(1, Math.ceil(sdt / 2e-4));
+    for (let i = 0; i < k; i++) sim.step(sdt / k);
+    tr.push([sim.t, sim.P / HWE.MM]); while (tr.length && tr[0][0] < sim.t - 11) tr.shift();
+    draw(); read(sdt);
+    const Ps = sim.Pstatic / HWE.MM; let lo = 0, hi = Ps * 1.6; for (const q of tr) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); }
+    traceDraw($('#hwTr'), tr, 10, Math.max(lo * 1.05, -2500), Math.min(hi * 1.05, 2500), [{ v: Ps, label: t('hw_static'), col: C.bronze }]);
+    audio();
+  }
+  function stop() { voices.forEach(killVoice); voices = []; }
+  return { frame, stop, renderText };
+})();
+
+// ---------- tab: Banū Mūsā, the instrument which plays by itself ----------
+const BMU = (() => {
+  Object.assign(T.en, {
+    bm_tab: 'Banū Mūsā', bm_h: 'Banū Mūsā: “The Instrument which Plays by Itself”',
+    bm_lead: 'Water from a cistern fills two chambers in turn; the air it displaces passes through one-way valves into a sphere and blows a pipe whose holes are worked by a pinned barrel. Dimensions from Farmer’s translation (1931, pp. 88 ff.).',
+    bm_steady: 'Pressure the tap settles at', bm_in: 'Water flowing in', bm_out: 'Air to the pipe', bm_rise: 'Time to pressurise a fresh chamber',
+    bm_chA: 'Chamber A (ΑΓΖΗ)', bm_chB: 'Chamber B (ΗΖΔΒ)', bm_fill: 'filling', bm_hold: 'closed, holding air', bm_drain: 'draining', bm_note: 'Note on the barrel',
+    bm_gH: 'Water and chambers', bm_gP: 'Pipe and barrel',
+    bm_side: 'Side of the cubic vessel (Farmer: 2 dhirāʿ)', bm_head: 'Water head above the outlet', bm_tap: 'Tap opening (5.25 cm tap)', bm_Tr: 'One turn of the distributor (both chambers)',
+    bm_overlap: 'Overlap when both chambers take water', bm_tau: 'Delay before the cup lets a chamber drain', bm_Vs: 'Air sphere volume (not given)',
+    bm_kind: 'Sounding pipe', bm_flue: 'Flute with a whistle (Chaarani)', bm_reedK: 'Reed pipe, surnāy (Farmer’s word)', bm_Aw: 'Windway area', bm_voice: 'Pipe voiced for',
+    bm_f0: 'Pitch of F (all eight holes shut)', bm_bb: 'Use b♭ (498 ¢) instead of b (612 ¢)', bm_Tb: 'One turn of the barrel',
+    bm_speed: 'Speed', bm_mute: 'sound only at ×1', bm_grid: 'Pin barrel', bm_gridHint: 'Tap a cell to move that step’s pin. A pipe blown without pause cannot rest, so every step has a note.',
+    bm_st_ok: 'The pipe speaks; the pressure dips each time the distributor changes chambers.', bm_st_low: 'Not enough pressure: a freshly switched chamber is still being compressed.',
+    bm_st_high: 'Too much pressure for this pipe: close the tap.', bm_st_full: 'A chamber is full of water: the distributor turns too slowly.',
+    bm_n1: '<b>Sources.</b> Farmer’s complete translation of the treatise (from the Beirut MS) gives the 2-dhirāʿ (108 cm) cube divided in two, the 13.5 cm drain valve, the 2.25 cm air pipe, the 108 × 67.5 × 27 cm cistern with its 5.25 cm tap, and the scale F G a (b♭) b c d e f g = 0, 204, 408, (498), 612, 702, 906, 1110, 1200, 1404 cents. Mona Sanjakdar Chaarani’s article (<a href="https://muslimheritage.com/hydraulic-organ-of-banu-musa/">Muslim Heritage</a>) explains the cups, counterweights and the half-ring that alternates the valves.',
+    bm_n2: '<b>Added assumptions.</b> The water head (about half a metre if the cistern sits on its 18 cm legs above the chambers), the sphere volume, the barrel speed and the delays are not in the text. Valves are ideal and instant; the chamber vents through its pipe mn while it drains.',
+    bm_n3: '<b>What it shows.</b> Each half-chamber holds over 600 litres of air, a huge spring: after every switch the new chamber must be squeezed up to playing pressure before it delivers anything. A flute at ~50 mm recovers in seconds; a reed at 250 mm or more needs minutes, longer than a sensible switching time, so Farmer’s “surnāy” fits this machine badly and a flue pipe fits it well. The tap, not the barrel, is the volume knob.',
+  });
+  Object.assign(T.zh, {
+    bm_tab: 'Banū Mūsā', bm_h: 'Banū Mūsā：〈自奏樂器〉',
+    bm_lead: '水箱的水輪流灌進兩格氣室，被排出的空氣經單向閥進入一個球形氣囊，再吹響一支音管；音孔由帶針的轉筒控制。尺寸取自 Farmer 的譯文（1931，88 頁起）。',
+    bm_steady: '龍頭決定的穩定壓力', bm_in: '進水流量', bm_out: '供給音管的氣流', bm_rise: '新換的氣室加壓所需時間',
+    bm_chA: '氣室 A（ΑΓΖΗ）', bm_chB: '氣室 B（ΗΖΔΒ）', bm_fill: '進水中', bm_hold: '已關閉、保持氣壓', bm_drain: '排水中', bm_note: '轉筒上的音',
+    bm_gH: '水與氣室', bm_gP: '音管與轉筒',
+    bm_side: '立方容器邊長（Farmer：2 dhirāʿ）', bm_head: '出水口以上的水頭', bm_tap: '龍頭開度（5.25 cm 龍頭）', bm_Tr: '分水器轉一圈（兩格各一次）',
+    bm_overlap: '兩格同時進水的重疊', bm_tau: '杯子放水前的延遲', bm_Vs: '氣囊容積（原文未給）',
+    bm_kind: '發聲管', bm_flue: '帶哨口的笛（Chaarani）', bm_reedK: '簧管 surnāy（Farmer 的用詞）', bm_Aw: '風道截面', bm_voice: '音管整音壓力',
+    bm_f0: 'F 的音高（八孔全閉）', bm_bb: '用 b♭（498 ¢）代替 b（612 ¢）', bm_Tb: '轉筒轉一圈',
+    bm_speed: '速度', bm_mute: '僅 ×1 時有聲', bm_grid: '針筒', bm_gridHint: '點一格就把該步的針移過去。管子一直有風，不能休止，所以每一步都有音。',
+    bm_st_ok: '音管在響；分水器每次換格，壓力都會下陷一下。', bm_st_low: '壓力不夠：剛換上的氣室還在加壓。',
+    bm_st_high: '壓力超出這支管：把龍頭關小。', bm_st_full: '有一格已灌滿水：分水器轉得太慢。',
+    bm_n1: '<b>來源。</b>Farmer 依貝魯特抄本全譯此文，給出 2 dhirāʿ（108 cm）見方、隔成兩半的容器、13.5 cm 排水閥、2.25 cm 出氣管、108 × 67.5 × 27 cm 帶 5.25 cm 龍頭的水箱，以及音階 F G a (b♭) b c d e f g = 0、204、408、(498)、612、702、906、1110、1200、1404 音分。Mona Sanjakdar Chaarani 的文章（<a href="https://muslimheritage.com/hydraulic-organ-of-banu-musa/">Muslim Heritage</a>）解釋了杯子、配重和輪流開閥的半環。',
+    bm_n2: '<b>補充的假設。</b>水頭（若水箱立在 18 cm 的腳上、位於氣室之上，約半米）、氣囊容積、轉筒速度和各種延遲，原文都沒給。閥門假設理想且瞬時；氣室排水時經 mn 管通大氣。',
+    bm_n3: '<b>結果。</b>每半格氣室裝著六百多升空氣，是一個巨大的空氣彈簧：每次換格，新氣室都得先被壓到演奏壓力才開始供氣。約 50 mm 的笛幾秒鐘就恢復；250 mm 以上的簧管要好幾分鐘，比合理的換格週期還長。所以 Farmer 的「surnāy」與這台機器不太合，唇管（笛）才合。真正的音量旋鈕是龍頭，不是轉筒。',
+  });
+  let c = BME.defaults(), ui = { speed: 1, reedPre: 'paestum' };
+  try { const s = JSON.parse(localStorage.getItem('hydraulis-bm')); if (s) { Object.assign(c, s.c); Object.assign(ui, s.ui); } } catch (e) {}
+  let sim = new BME.Sim(c); sim.run(90);
+  const save = () => { try { localStorage.setItem('hydraulis-bm', JSON.stringify({ c, ui })); } catch (e) {} };
+  const tr = []; let roT = 0, voice = null;
+  const root = $('#tab-banu-musa');
+  root.innerHTML = `
+  <section class="band" style="padding-top:8px"><div class="wrap">
+    <h2 data-t="bm_h"></h2><p class="note" data-t="bm_lead" style="margin:0 0 12px;max-width:70ch"></p>
+    <div class="stage">
+      <div class="fig"><canvas id="bmFig" aria-label="Banu Musa organ"></canvas></div>
+      <div class="side">
+        <div><div class="note" data-t="pressure"></div><div class="big"><b id="bmP">—</b><span>mmH₂O</span><span id="bmPP"></span></div>
+        <div class="gauge" style="margin-top:8px"><i id="bmG"></i></div></div>
+        <div class="status" id="bmSt"></div><dl class="kv" id="bmKv"></dl><div class="chips" id="bmChips"></div>
+      </div>
+    </div></div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <div class="row"><span data-t="bm_speed"></span><div class="seg" role="group" id="bmSpd"><button data-s="1">×1</button><button data-s="5">×5</button><button data-s="20">×20</button></div><span class="note" data-t="bm_mute"></span></div>
+    <h2 style="margin-top:20px" data-t="bm_grid"></h2><p class="note" data-t="bm_gridHint" style="margin:0 0 8px"></p>
+    <div class="scroll"><table class="grid" id="bmGrid"></table></div>
+    <h2 style="margin-top:20px" data-t="trace"></h2><div class="chart"><canvas id="bmTr"></canvas></div>
+    <h2 style="margin-top:20px" data-t="settings"></h2><div class="ctl" id="bmCtl"></div>
+    <div class="notes" id="bmNotes" style="margin-top:20px"></div>
+  </div></section>`;
+  const groups = () => [
+    ['bm_gH', [
+      { id: 'bm_side', lk: 'bm_side', kind: 'rng', r: [0.3, 1.5, 0.01], get: () => c.side, set: v => c.side = v, fmt: v => `${Math.round(v * 100)} cm`, re: 1 },
+      { id: 'bm_head', lk: 'bm_head', kind: 'rng', r: [0.1, 2, 0.01], get: () => c.head, set: v => c.head = v, fmt: v => `${Math.round(v * 100)} cm` },
+      { id: 'bm_tap', lk: 'bm_tap', kind: 'rng', r: [0.5, 100, 0.5], get: () => c.tap, set: v => c.tap = v, fmt: v => `${v}%` },
+      { id: 'bm_Tr', lk: 'bm_Tr', kind: 'rng', r: [10, 900, 5], get: () => c.Tr, set: v => c.Tr = v, fmt: v => `${v} s` },
+      { id: 'bm_overlap', lk: 'bm_overlap', kind: 'rng', r: [0, 40, 1], get: () => c.overlap, set: v => c.overlap = v, fmt: v => `${v}%` },
+      { id: 'bm_tau', lk: 'bm_tau', kind: 'rng', r: [0, 60, 1], get: () => c.tauCup, set: v => c.tauCup = v, fmt: v => `${v} s` },
+      { id: 'bm_Vs', lk: 'bm_Vs', kind: 'rng', r: [2, 300, 1], get: () => c.Vs, set: v => c.Vs = v, fmt: v => `${v} l`, re: 1 },
+    ]],
+    ['bm_gP', [
+      { id: 'bm_kind', lk: 'bm_kind', kind: 'sel', opts: [['flue', () => t('bm_flue')], ['reed', () => t('bm_reedK')]], get: () => c.kind, set: v => { c.kind = v; if (v === 'reed' && c.voice < 200) c.voice = 300; if (v === 'flue' && c.voice > 200) c.voice = 60; }, re: 2 },
+      { id: 'bm_Aw', lk: 'bm_Aw', kind: 'rng', r: [2, 80, 1], get: () => c.Aw, set: v => c.Aw = v, fmt: v => `${v} mm²`, show: () => c.kind === 'flue' },
+      { id: 'bm_voice', lk: 'bm_voice', kind: 'rng', r: [20, 900, 5], get: () => c.voice, set: v => c.voice = v, fmt: v => `${v} mm` },
+      { id: 'bm_reedPre', lk: 'reedPre', kind: 'sel', opts: reedOpts(), get: () => ui.reedPre, set: v => { ui.reedPre = v; if (v !== 'custom') [c.reedLo, c.reedHi] = REEDS[v]; }, show: () => c.kind === 'reed' },
+      { id: 'bm_f0', lk: 'bm_f0', kind: 'rng', r: [150, 700, 1], get: () => c.f0, set: v => c.f0 = v, fmt: v => `${v} Hz` },
+      { id: 'bm_bb', lk: 'bm_bb', kind: 'chk', get: () => c.useBb, set: v => c.useBb = v },
+      { id: 'bm_Tb', lk: 'bm_Tb', kind: 'rng', r: [3, 40, 0.5], get: () => c.Tb, set: v => c.Tb = v, fmt: v => `${v} s` },
+    ]],
+  ];
+  function controls() { ctlBuild($('#bmCtl'), groups(), d => { if (d.re === 1) { const tt = sim.t; sim = new BME.Sim(c); sim.t = tt; } if (d.re === 2) controls(); if (d.id === 'bm_bb') grid(); save(); }); }
+  function grid() {
+    const names = BME.NAMES.map((n, i) => i === 3 && c.useBb ? 'b♭' : n);
+    let h = '<tbody>';
+    for (let r = 8; r >= 0; r--) {
+      h += `<tr><th scope="row">${names[r]}</th>` + Array.from({ length: c.steps }, (_, s) => `<td><button data-s="${s}" data-r="${r}" class="${c.grid[s] === r ? 'pin' : ''}" aria-label="${names[r]} ${s + 1}"></button></td>`).join('') + '</tr>';
+    }
+    $('#bmGrid').innerHTML = h + '</tbody>';
+  }
+  $('#bmGrid').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; c.grid[+b.dataset.s] = +b.dataset.r; grid(); save(); });
+  for (const b of document.querySelectorAll('#bmSpd button')) b.onclick = () => { ui.speed = +b.dataset.s; spd(); save(); };
+  function spd() { for (const b of document.querySelectorAll('#bmSpd button')) b.setAttribute('aria-pressed', +b.dataset.s === ui.speed); }
+  function renderText() { $('#bmNotes').innerHTML = ['bm_n1', 'bm_n2', 'bm_n3'].map(k => `<p>${t(k)}</p>`).join(''); controls(); grid(); spd(); }
+
+  function draw() {
+    const [x, W, H] = fitCanvas($('#bmFig'));
+    const s = Math.min(W / 1000, H / 600), ox = (W - 1000 * s) / 2, oy = (H - 600 * s) / 2;
+    const X = v => ox + v * s, Y = v => oy + v * s;
+    // cistern on legs
+    x.fillStyle = C.wood; x.fillRect(X(120), Y(150), 10 * s, 40 * s); x.fillRect(X(500), Y(150), 10 * s, 40 * s);
+    x.fillStyle = C.water; x.fillRect(X(110), Y(70), 410 * s, 80 * s);
+    x.strokeStyle = C.bronze; x.lineWidth = Math.max(2, 3 * s); x.strokeRect(X(110), Y(60), 410 * s, 90 * s);
+    // half-ring distributor
+    const ph = (sim.t % c.Tr) / c.Tr;
+    x.strokeStyle = C.ink; x.lineWidth = 3 * s; x.beginPath(); x.arc(X(315), Y(105), 26 * s, ph * 2 * Math.PI, ph * 2 * Math.PI + Math.PI); x.stroke();
+    // chambers
+    const cx = [110, 320], cw = 200, top = 200, bot = 520, hh = bot - top;
+    for (let i = 0; i < 2; i++) {
+      const k = sim.ch[i], f = Math.min(1, k.Vw / sim.Vc), wl = bot - f * hh;
+      x.fillStyle = C.air; x.fillRect(X(cx[i]), Y(top), cw * s, hh * s);
+      const pr = Math.max(0, Math.min(1, k.P / Math.max(sim.steady(), 50)));
+      x.globalAlpha = 0.15 + 0.6 * pr; x.fillStyle = C.water2; x.fillRect(X(cx[i]), Y(top), cw * s, (wl - top) * s); x.globalAlpha = 1;
+      x.fillStyle = C.water; x.fillRect(X(cx[i]), Y(wl), cw * s, (bot - wl) * s);
+      // feed pipe from cistern
+      x.strokeStyle = k.open ? C.water2 : C.mute; x.lineWidth = Math.max(3, 7 * s);
+      x.beginPath(); x.moveTo(X(cx[i] + 60), Y(150)); x.lineTo(X(cx[i] + 60), Y(top + 40)); x.stroke();
+      if (k.open && k.Qin > 1e-6) { x.strokeStyle = C.water2; x.lineWidth = Math.max(1.5, 3 * s); x.beginPath(); x.moveTo(X(cx[i] + 60), Y(top + 40)); x.lineTo(X(cx[i] + 60), Y(wl)); x.stroke(); }
+      // drain
+      x.fillStyle = k.drain ? C.ok : C.mute; x.fillRect(X(cx[i] + cw / 2 - 18), Y(bot), 36 * s, 10 * s);
+      if (k.drain && k.Vw > 1e-4) { x.strokeStyle = C.water2; x.lineWidth = Math.max(2, 5 * s); x.beginPath(); x.moveTo(X(cx[i] + cw / 2), Y(bot + 10)); x.lineTo(X(cx[i] + cw / 2), Y(575)); x.stroke(); }
+      label(x, `${i ? 'B' : 'A'} · ${Math.round(k.Vw * 1000)} l`, X(cx[i] + cw / 2), Y(bot - 18), 'center', C.ink, 13);
+      // air pipe to the sphere
+      x.strokeStyle = (k.P > 1 && Math.abs(k.P - sim.Ps) < 3) ? C.water2 : C.mute; x.lineWidth = Math.max(2, 5 * s);
+      x.beginPath(); x.moveTo(X(cx[i] + cw - 30), Y(top)); x.lineTo(X(cx[i] + cw - 30), Y(top - 20 - i * 14)); x.lineTo(X(690), Y(top - 20 - i * 14)); x.lineTo(X(690), Y(250)); x.stroke();
+    }
+    x.strokeStyle = C.bronze; x.lineWidth = Math.max(2, 4 * s); x.strokeRect(X(110), Y(top), 410 * s, hh * s);
+    x.beginPath(); x.moveTo(X(320), Y(top)); x.lineTo(X(320), Y(bot)); x.stroke();
+    // sphere
+    const Pr = Math.max(0, Math.min(1, sim.Ps / Math.max(sim.steady() * 1.4, 30)));
+    x.fillStyle = C.air; x.beginPath(); x.arc(X(690), Y(300), 52 * s, 0, 6.283); x.fill();
+    x.globalAlpha = 0.2 + 0.7 * Pr; x.fillStyle = C.water2; x.fill(); x.globalAlpha = 1;
+    x.strokeStyle = C.bronze; x.lineWidth = Math.max(2, 3 * s); x.stroke();
+    label(x, `${Math.round(sim.Ps / BME.MM)} mm`, X(690), Y(300), 'center', C.ink, 13);
+    // pipe with holes
+    const on = sim.st.amp > 0.05, col = on ? stCol(sim.st.mode) : C.panel;
+    x.strokeStyle = C.mute; x.lineWidth = Math.max(2, 5 * s); x.beginPath(); x.moveTo(X(742), Y(300)); x.lineTo(X(770), Y(300)); x.stroke();
+    x.fillStyle = col; x.strokeStyle = C.bronze; x.lineWidth = 2; x.fillRect(X(770), Y(286), 210 * s, 28 * s); x.strokeRect(X(770), Y(286), 210 * s, 28 * s);
+    for (let j = 0; j < 8; j++) { const hx = 955 - j * 22, open = j < sim.note;
+      x.fillStyle = open ? C.panel : C.ink; x.beginPath(); x.arc(X(hx), Y(300), 6 * s, 0, 6.283); x.fill();
+      x.strokeStyle = C.wood; x.lineWidth = Math.max(1.5, 3 * s); x.beginPath(); x.moveTo(X(hx), Y(open ? 262 : 280)); x.lineTo(X(hx), Y(400)); x.stroke(); }
+    // barrel
+    x.fillStyle = C.bronze2; x.strokeStyle = C.bronze; x.lineWidth = 2; x.fillRect(X(760), Y(400), 220 * s, 140 * s); x.strokeRect(X(760), Y(400), 220 * s, 140 * s);
+    const pos = (sim.t / c.Tb) % 1;
+    for (let k = -3; k <= 3; k++) { const st = ((sim.stepIx + k) % c.steps + c.steps) % c.steps, frac = (pos * c.steps) % 1, yy = 470 + (k - frac + 0.5) * 20;
+      if (yy < 404 || yy > 536) continue; const n = c.grid[st];
+      x.fillStyle = k === 0 ? C.ok : C.wood; x.fillRect(X(955 - (n ? n - 1 : 0) * 22 - 5), Y(yy - 4), 10 * s, 8 * s); }
+    const nm = BME.NAMES.map((n, i) => i === 3 && c.useBb ? 'b♭' : n)[sim.note];
+    label(x, `${nm}`, X(870), Y(255), 'center', C.ink, 16);
+    label(x, 'A', X(210), Y(top + 26), 'center', C.mute, 16); label(x, 'B', X(420), Y(top + 26), 'center', C.mute, 16);
+  }
+  function read(dt) {
+    roT -= dt; if (roT > 0) return; roT = 0.15;
+    const P = sim.Ps / BME.MM, Pst = sim.steady() / BME.MM;
+    $('#bmP').textContent = Math.round(P); $('#bmPP').textContent = `${t('bm_steady')}: ${Math.round(Pst)} mm`;
+    $('#bmG').style.width = Math.max(0, Math.min(100, P / Math.max(Pst * 1.3, 1) * 100)) + '%';
+    const PA = 101325, qHalf = sim.Qw(sim.steady() / 2);
+    const rise = qHalf > 0 ? (sim.Vc * sim.steady() / PA) / qHalf : Infinity;
+    const stt = k => k.open ? t('bm_fill') : (k.drain ? t('bm_drain') : t('bm_hold'));
+    const cn = BME.cents(c)[sim.note], nm = BME.NAMES.map((n, i) => i === 3 && c.useBb ? 'b♭' : n)[sim.note];
+    const rows = [['bm_steady', `${Math.round(Pst)} mmH₂O`], ['bm_rise', isFinite(rise) ? `${rise < 100 ? rise.toFixed(1) : Math.round(rise)} s` : '—'],
+      ['bm_in', `${(sim.Qin * 1e3).toFixed(2)} l/s`], ['bm_out', `${(sim.Qout * 1e3).toFixed(2)} l/s`],
+      ['bm_chA', `${stt(sim.ch[0])} · ${Math.round(sim.ch[0].Vw * 1e3)} l`], ['bm_chB', `${stt(sim.ch[1])} · ${Math.round(sim.ch[1].Vw * 1e3)} l`],
+      ['bm_note', `${nm} · ${cn} ¢`]];
+    $('#bmKv').innerHTML = rows.map(([k, v]) => `<dt>${t(k)}</dt><dd>${v}</dd>`).join('');
+    $('#bmChips').innerHTML = chipFor(c.kind === 'reed' ? 'reed' : 'lab', sim.st, true);
+    let st = 'bm_st_ok';
+    if (sim.ch.some(k => k.Vw > sim.Vc * 0.97)) st = 'bm_st_full';
+    else if (sim.st.mode === 'off' || sim.st.mode === 'weak') st = 'bm_st_low';
+    else if (sim.st.mode === 'choke' || sim.st.mode === 'over' || sim.st.mode === 'unstable') st = 'bm_st_high';
+    $('#bmSt').textContent = t(st);
+    sticky(`${Math.round(P)} mm`, P / Math.max(Pst * 1.3, 1) * 100, t(st));
+  }
+  function audio() {
+    if (!ac) return;
+    if (!voice || voice.kind !== (c.kind === 'reed' ? 'reed' : 'lab')) { killVoice(voice); voice = mkVoice(c.kind === 'reed' ? 'reed' : 'lab'); }
+    if (!voice) return;
+    const n = ac.currentTime, s = sim.st, cn = BME.cents(c)[sim.note];
+    const f = c.f0 * 2 ** ((cn + (s.cents || 0)) / 1200) * ((s.oct || 0) >= 0.5 ? 2 : 1);
+    voice.o.frequency.setTargetAtTime(Math.min(f, 8000), n, 0.012);
+    voice.g.gain.setTargetAtTime(ui.speed === 1 ? (s.amp || 0) * 0.16 : 0, n, 0.02);
+  }
+  function frame(dtw) {
+    const sdt = dtw * ui.speed, k = Math.max(1, Math.ceil(sdt / 2e-3));
+    for (let i = 0; i < k; i++) sim.step(sdt / k);
+    tr.push([sim.t, sim.Ps / BME.MM]); while (tr.length && tr[0][0] < sim.t - 3 * c.Tr - 5) tr.shift();
+    draw(); read(dtw);
+    const Pst = sim.steady() / BME.MM; let hi = Pst * 1.3; for (const q of tr) hi = Math.max(hi, q[1] * 1.05);
+    const span = Math.min(Math.max(c.Tr * 2.5, 30), 600);
+    traceDraw($('#bmTr'), tr, span, 0, Math.max(hi, 20), [{ v: Pst, label: t('bm_steady'), col: C.bronze }]);
+    audio();
+  }
+  function stop() { killVoice(voice); voice = null; }
+  return { frame, stop, renderText };
+})();
+
+// ---------- tab: Muristus ----------
+const MUU = (() => {
+  Object.assign(T.en, {
+    mu_tab: 'Muristus', mu_h1: 'The instrument “whose sound travels sixty miles”',
+    mu_lead1: 'A brass vessel 12 dhirāʿ (648 cm) high, 35 shibr (945 cm) round at the base, is filled with water up to the mouth of an inner receptacle. Bellows drive air into three hide bags and down pipes that reach almost to the bottom; the air bubbles up and escapes through the receptacle “with a loud, terrifying sound”. Farmer 1931, pp. 128–33.',
+    mu_ok: 'It sounds', mu_no: 'It stays silent', mu_okWhy: 'The bellows press harder than the water above the pipe mouths.', mu_noWhy: 'The bellows cannot push air down against this much water.',
+    mu_depth: 'Water above the pipe mouths', mu_req: 'Pressure needed', mu_bel: 'Pressure one bellows gives (weight ÷ area)', mu_dmax: 'Widest bellows that still works',
+    mu_air: 'Air escaping (all bellows)', mu_work: 'Work per stroke', mu_water: 'Water in the vessel', mu_vol: 'Vessel volume', mu_stated: '1000 qist at this size', mu_ratio: 'Vessel ÷ stated capacity',
+    mu_gV: 'Vessel', mu_gB: 'Bellows and men', mu_gQ: 'The capacity “1000 qist”',
+    mu_H: 'Height (12 dhirāʿ)', mu_circ: 'Base circumference (35 shibr)', mu_top: 'Opening at the top (3 shibr)', mu_topIs: 'Read the 3 shibr as', mu_diam: 'diameter', mu_circO: 'circumference',
+    mu_rec: 'Receptacle reaches down (water stands at its mouth)', mu_outlet: 'Pipe mouths above the bottom', mu_margin: 'Extra pressure to push air out',
+    mu_nBel: 'Bellows (three bags × two)', mu_W: 'Weight of a man on a bellows', mu_belD: 'Bellows diameter', mu_belS: 'Bellows stroke', mu_rate: 'Strokes per minute',
+    mu_qist: 'Size of a qist', mu_xestes: 'xestes ≈ 0.55 l (Farmer’s footnote)', mu_bushel: 'bushel ≈ 36 l (the lexicons, as Farmer reports)', mu_qistL: 'Custom qist',
+    mu_h2: 'The reed-pipe organ (urghanun al-zamrī)',
+    mu_lead2: 'Three hide bags carry twelve brass pipes, each 1 dhirāʿ (54 cm) long, with “sound-boxes” (reed boxes, in Farmer’s reading). Four, or better twelve, men blow through a small bag; opening different stoppers rouses different affects. Farmer 1931, pp. 63–70.',
+    mu_blowers: 'Blowers', mu_Pm: 'Strongest steady mouth pressure', mu_qb: 'Air one blower gives while blowing', mu_duty: 'Share of time spent blowing (breaths)',
+    mu_rec_sleep: 'Sorrow, sleep (N, Z, T; gentle)', mu_rec_courage: 'Courage, wakefulness (M, S, Th; violent)', mu_rec_delight: 'Delight, weeping (six pipes; moderate)', mu_rec_perplex: 'Perplexity (high and low pipes; moderate)',
+    mu_P: 'Pressure in the bags', mu_dem: 'Air the open pipes need', mu_sup: 'Air the blowers give', mu_verdict: 'Verdict', mu_v_ok: 'sustains', mu_v_short: 'runs short', mu_v_range: 'reeds out of range',
+    mu_skin: 'Bag', mu_n1: '<b>Sources.</b> Farmer’s translation of the two Muristus treatises (Brit. Mus. Or. 9649, collated with the Beirut MSS and Wiedemann). Units as Farmer converts them: 1 dhirāʿ = 54 cm, 1 shibr = 27 cm, 1 iṣbaʿ = 2.25 cm. Farmer himself notes that the letters in the reed-organ recipes do not always match his notation.',
+    mu_n2: '<b>Added assumptions.</b> The vessel is a straight cone frustum; a man’s whole weight bears on one bellows (an upper bound); a reed pipe uses about 1/8 l/s at 500 mm (Hagel’s aulos figure); one blower supplies about 0.25 l/s. Pressure in mmH₂O equals kilograms per square metre, which is why weight ÷ area reads off directly.',
+    mu_n3: '<b>What it shows.</b> A narrow enough bellows lets one man beat four metres of water, so the siren is not impossible; but every stroke then moves only a few litres at roughly 200 J. The stated capacity fits the dimensions only if the qist is a bushel-sized measure, not a pint, and the full vessel would hold some 18 tonnes of water, rather a lot for an instrument “carried in their wars”. The reed organ is easy: even four blowers keep six reeds going.',
+  });
+  Object.assign(T.zh, {
+    mu_tab: 'Muristus', mu_h1: '「聲傳六十里」之器',
+    mu_lead1: '一個高 12 dhirāʿ（648 cm）、底周 35 shibr（945 cm）的銅罐，灌水到內筒口。風箱把空氣打進三個皮囊，再順著直通罐底附近的管子壓下去；空氣冒上來，從內筒衝出，聲音「巨大駭人」。Farmer 1931，128–33 頁。',
+    mu_ok: '吹得響', mu_no: '吹不響', mu_okWhy: '風箱的壓力大於管口上方的水壓。', mu_noWhy: '風箱壓不過這麼深的水，空氣下不去。',
+    mu_depth: '管口上方的水深', mu_req: '所需壓力', mu_bel: '一個風箱的壓力（重量 ÷ 面積）', mu_dmax: '仍能吹響的最大風箱直徑',
+    mu_air: '冒出的空氣（全部風箱）', mu_work: '每一下的功', mu_water: '罐中水量', mu_vol: '罐的容積', mu_stated: '按此換算的 1000 qist', mu_ratio: '罐容積 ÷ 所載容量',
+    mu_gV: '銅罐', mu_gB: '風箱與人', mu_gQ: '容量「1000 qist」',
+    mu_H: '高度（12 dhirāʿ）', mu_circ: '底周（35 shibr）', mu_top: '頂口（3 shibr）', mu_topIs: '把 3 shibr 理解為', mu_diam: '直徑', mu_circO: '周長',
+    mu_rec: '內筒下伸深度（水面與筒口齊）', mu_outlet: '管口離罐底高度', mu_margin: '把空氣推出去的額外壓力',
+    mu_nBel: '風箱數（三囊 × 二）', mu_W: '壓在一個風箱上的人重', mu_belD: '風箱直徑', mu_belS: '風箱衝程', mu_rate: '每分鐘下數',
+    mu_qist: 'qist 的大小', mu_xestes: 'xestes ≈ 0.55 l（Farmer 的注）', mu_bushel: '蒲式耳 ≈ 36 l（Farmer 轉述的辭書義）', mu_qistL: '自訂 qist',
+    mu_h2: '簧管風琴（urghanun al-zamrī）',
+    mu_lead2: '三個皮囊上插十二根銅管，每根 1 dhirāʿ（54 cm），管頭裝「sound-box」（Farmer 讀作簧片盒）。四個人、最好十二個人經一個小皮囊吹氣；開不同的塞子，引起不同的情緒。Farmer 1931，63–70 頁。',
+    mu_blowers: '吹氣的人數', mu_Pm: '可持續的最大口壓', mu_qb: '每人吹氣時的氣流', mu_duty: '吹氣時間佔比（換氣）',
+    mu_rec_sleep: '悲傷、催眠（N、Z、T；輕吹）', mu_rec_courage: '勇氣、清醒（M、S、Th；猛吹）', mu_rec_delight: '歡愉、落淚（六管；適中）', mu_rec_perplex: '迷亂（高低六管；適中）',
+    mu_P: '皮囊內壓力', mu_dem: '開著的管子耗氣', mu_sup: '吹氣者供氣', mu_verdict: '結論', mu_v_ok: '撐得住', mu_v_short: '供氣不足', mu_v_range: '簧片超出範圍',
+    mu_skin: '皮囊', mu_n1: '<b>來源。</b>Farmer 對兩篇 Muristus 論著的譯文（大英博物館 Or. 9649，參校貝魯特抄本與 Wiedemann）。單位按 Farmer 的換算：1 dhirāʿ = 54 cm，1 shibr = 27 cm，1 iṣbaʿ = 2.25 cm。Farmer 自己也指出，簧管風琴各配方裡的字母與他的標記並不總是對得上。',
+    mu_n2: '<b>補充的假設。</b>銅罐按直線圓台計；一個人的全部體重壓在一個風箱上（上限）；簧管每根在 500 mm 時約耗 1/8 l/s（Hagel 的阿夫洛斯數據）；每人吹氣約供 0.25 l/s。以 mmH₂O 計的壓力恰好等於每平方米的公斤數，所以重量除以面積可以直接讀出。',
+    mu_n3: '<b>結果。</b>風箱只要夠細，一個人就頂得住四米水深，所以這個號並非不可能；但每一下只推出幾升空氣，還要約 200 焦耳的功。所載容量只有在 qist 是蒲式耳那樣的大單位時才與尺寸相合，不可能是品脫；而滿罐要裝約十八噸水，對一件「隨軍攜帶」的樂器來說實在太重。簧管風琴則很輕鬆：四個人就足以讓六根簧管持續發聲。',
+  });
+  let sc = MUE.sirenDefaults(), oc = MUE.organDefaults(), ui = { recipe: 'courage', reedPre: 'paestum' };
+  try { const s = JSON.parse(localStorage.getItem('hydraulis-mu')); if (s) { Object.assign(sc, s.sc); Object.assign(oc, s.oc); Object.assign(ui, s.ui); } } catch (e) {}
+  const save = () => { try { localStorage.setItem('hydraulis-mu', JSON.stringify({ sc, oc, ui })); } catch (e) {} };
+  const root = $('#tab-muristus');
+  root.innerHTML = `
+  <section class="band" style="padding-top:8px"><div class="wrap">
+    <h2 data-t="mu_h1"></h2><p class="note" data-t="mu_lead1" style="margin:0 0 12px;max-width:72ch"></p>
+    <div class="stage">
+      <div class="fig tall"><canvas id="muFig" aria-label="Muristus siren to scale"></canvas></div>
+      <div class="side"><div class="verdict" id="muV"></div><dl class="kv" id="muKv"></dl></div>
+    </div>
+    <div class="ctl" id="muCtl" style="margin-top:20px"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <h2 data-t="mu_h2"></h2><p class="note" data-t="mu_lead2" style="margin:0 0 12px;max-width:72ch"></p>
+    <div class="row" id="muRec" role="group"></div>
+    <div class="skins" id="muSkins"></div>
+    <div class="scroll"><table id="muTab"></table></div>
+    <div class="ctl" id="muOCtl" style="margin-top:20px"></div>
+    <div class="notes" id="muNotes" style="margin-top:20px"></div>
+  </div></section>`;
+  const sgroups = () => [
+    ['mu_gV', [
+      { id: 'mu_H', lk: 'mu_H', kind: 'rng', r: [1, 10, 0.01], get: () => sc.H, set: v => sc.H = v, fmt: v => `${v.toFixed(2)} m` },
+      { id: 'mu_circ', lk: 'mu_circ', kind: 'rng', r: [1, 15, 0.05], get: () => sc.circ, set: v => sc.circ = v, fmt: v => `${v.toFixed(2)} m` },
+      { id: 'mu_top', lk: 'mu_top', kind: 'rng', r: [0.1, 2, 0.01], get: () => sc.top, set: v => sc.top = v, fmt: v => `${Math.round(v * 100)} cm` },
+      { id: 'mu_topIs', lk: 'mu_topIs', kind: 'sel', opts: [['diam', () => t('mu_diam')], ['circ', () => t('mu_circO')]], get: () => sc.topIs, set: v => sc.topIs = v },
+      { id: 'mu_rec', lk: 'mu_rec', kind: 'rng', r: [0.05, 0.95, 0.01], get: () => sc.recFrac, set: v => sc.recFrac = v, fmt: v => `${Math.round(v * 100)}% · ${(v * sc.H).toFixed(2)} m` },
+      { id: 'mu_outlet', lk: 'mu_outlet', kind: 'rng', r: [0, 3, 0.05], get: () => sc.outlet, set: v => sc.outlet = v, fmt: v => `${Math.round(v * 100)} cm` },
+    ]],
+    ['mu_gB', [
+      { id: 'mu_nBel', lk: 'mu_nBel', kind: 'rng', r: [1, 12, 1], get: () => sc.nBel, set: v => sc.nBel = v, fmt: v => `${v}` },
+      { id: 'mu_W', lk: 'mu_W', kind: 'rng', r: [20, 120, 1], get: () => sc.W, set: v => sc.W = v, fmt: v => `${v} kg` },
+      { id: 'mu_belD', lk: 'mu_belD', kind: 'rng', r: [0.05, 0.8, 0.005], get: () => sc.belD, set: v => sc.belD = v, fmt: v => `${(v * 100).toFixed(1)} cm` },
+      { id: 'mu_belS', lk: 'mu_belS', kind: 'rng', r: [0.05, 0.8, 0.01], get: () => sc.belS, set: v => sc.belS = v, fmt: v => `${Math.round(v * 100)} cm` },
+      { id: 'mu_rate', lk: 'mu_rate', kind: 'rng', r: [2, 60, 1], get: () => sc.rate, set: v => sc.rate = v, fmt: v => `${v}` },
+      { id: 'mu_margin', lk: 'mu_margin', kind: 'rng', r: [0, 500, 10], get: () => sc.margin, set: v => sc.margin = v, fmt: v => `${v} mm` },
+    ]],
+    ['mu_gQ', [
+      { id: 'mu_qist', lk: 'mu_qist', kind: 'sel', opts: [['xestes', () => t('mu_xestes')], ['bushel', () => t('mu_bushel')], ['custom', () => t('custom')]], get: () => sc.qist,
+        set: v => { sc.qist = v; if (v === 'xestes') sc.qistL = 0.546; if (v === 'bushel') sc.qistL = 36.4; const el = $('#mu_qistL'); if (el) { el.value = sc.qistL; $('#o_mu_qistL').textContent = sc.qistL.toFixed(2) + ' l'; } } },
+      { id: 'mu_qistL', lk: 'mu_qistL', kind: 'rng', r: [0.1, 60, 0.01], get: () => sc.qistL, set: v => { sc.qistL = v; sc.qist = 'custom'; $('#mu_qist').value = 'custom'; }, fmt: v => `${v.toFixed(2)} l` },
+    ]],
+  ];
+  const ogroups = () => [['mu_h2', [
+    { id: 'mu_blowers', lk: 'mu_blowers', kind: 'rng', r: [1, 12, 1], get: () => oc.blowers, set: v => oc.blowers = v, fmt: v => `${v}` },
+    { id: 'mu_Pm', lk: 'mu_Pm', kind: 'rng', r: [200, 1500, 10], get: () => oc.Pm, set: v => oc.Pm = v, fmt: v => `${v} mm` },
+    { id: 'mu_qb', lk: 'mu_qb', kind: 'rng', r: [0.05, 0.8, 0.01], get: () => oc.qb, set: v => oc.qb = v, fmt: v => `${v.toFixed(2)} l/s` },
+    { id: 'mu_duty', lk: 'mu_duty', kind: 'rng', r: [0.3, 1, 0.05], get: () => oc.duty, set: v => oc.duty = v, fmt: v => `${Math.round(v * 100)}%` },
+    { id: 'mu_reedPre', lk: 'reedPre', kind: 'sel', opts: reedOpts().filter(o => o[0] !== 'custom'), get: () => ui.reedPre, set: v => { ui.reedPre = v; [oc.reedLo, oc.reedHi] = REEDS[v]; } },
+  ]]];
+  let R = MUE.siren(sc);
+  function calc() {
+    R = MUE.siren(sc);
+    $('#muV').className = 'verdict ' + (R.ok ? 'good' : 'bad');
+    $('#muV').innerHTML = `<b>${t(R.ok ? 'mu_ok' : 'mu_no')}</b><span>${t(R.ok ? 'mu_okWhy' : 'mu_noWhy')}</span>`;
+    const L = v => v < 10 ? v.toFixed(2) : Math.round(v);
+    const rows = [['mu_depth', `${R.sub.toFixed(2)} m`], ['mu_req', `${Math.round(R.Preq)} mmH₂O`], ['mu_bel', `${Math.round(R.Pbel)} mmH₂O`],
+      ['mu_dmax', `${(R.dMax * 100).toFixed(1)} cm`], ['mu_air', R.ok ? `${L(R.flowFree * 1e3)} l/s` : '0'], ['mu_work', `${Math.round(R.work)} J`],
+      ['mu_water', `${R.Vw.toFixed(1)} m³ ≈ ${R.Vw.toFixed(0)} t`], ['mu_vol', `${R.Vtot.toFixed(1)} m³`], ['mu_stated', `${R.stated < 10 ? R.stated.toFixed(2) : R.stated.toFixed(1)} m³`],
+      ['mu_ratio', `${R.ratio < 10 ? R.ratio.toFixed(2) : Math.round(R.ratio)} ×`]];
+    $('#muKv').innerHTML = rows.map(([k, v]) => `<dt>${t(k)}</dt><dd>${v}</dd>`).join('');
+  }
+  function organ() {
+    $('#muRec').innerHTML = MUE.RECIPES.map(r => `<button data-r="${r.id}" aria-pressed="${r.id === ui.recipe}">${t('mu_rec_' + r.id)}</button>`).join('');
+    const rc = MUE.RECIPES.find(r => r.id === ui.recipe) || MUE.RECIPES[1];
+    $('#muSkins').innerHTML = MUE.PIPES.map((row, i) => `<div class="skin"><span class="note">${t('mu_skin')} ${['A', 'B', 'J'][i]}</span><div>${row.map(p => `<i class="${rc.open.includes(p) ? 'open' : ''}">${p}</i>`).join('')}</div></div>`).join('');
+    const cols = [oc.blowers, ...(oc.blowers === 4 ? [12] : oc.blowers === 12 ? [4] : [4, 12])].slice(0, 2);
+    const res = cols.map(b => MUE.organ(Object.assign({}, oc, { blowers: b }), rc.open.length, rc.blow));
+    const v = r => r.ok ? `<span class="okc">${t('mu_v_ok')}</span>` : `<span class="badc">${t(r.inRange ? 'mu_v_short' : 'mu_v_range')}</span>`;
+    $('#muTab').innerHTML = `<thead><tr><th></th>${cols.map(b => `<th class="n">${b} × ${t('mu_blowers').toLowerCase()}</th>`).join('')}</tr></thead><tbody>` +
+      [['mu_P', r => `${Math.round(r.P)} mm`], ['mu_dem', r => `${r.demand.toFixed(2)} l/s`], ['mu_sup', r => `${r.supply.toFixed(2)} l/s`], ['mu_verdict', v]]
+        .map(([k, fn]) => `<tr><td>${t(k)}</td>${res.map(r => `<td class="n">${fn(r)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    for (const b of document.querySelectorAll('#muRec button')) b.onclick = () => { ui.recipe = b.dataset.r; organ(); save(); };
+  }
+  function renderText() {
+    ctlBuild($('#muCtl'), sgroups(), () => { calc(); save(); });
+    ctlBuild($('#muOCtl'), ogroups(), () => { organ(); save(); });
+    $('#muNotes').innerHTML = ['mu_n1', 'mu_n2', 'mu_n3'].map(k => `<p>${t(k)}</p>`).join('');
+    calc(); organ();
+  }
+  const bub = [];
+  function draw(dt) {
+    const [x, W, H] = fitCanvas($('#muFig'));
+    const Hm = sc.H + 2.35, lft = Math.max(R.Rb + 0.7, R.rt + 1.95), rgt = Math.max(R.Rb + 1.3, R.rt + 1.95), Wm = lft + rgt;
+    const s = Math.min((W - 20) / Wm, (H - 30) / Hm), cx = W / 2 + (lft - rgt) / 2 * s, Y = v => H - 20 - v * s, X = v => cx + v * s;
+    x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(8, Y(0)); x.lineTo(W - 8, Y(0)); x.stroke();
+    const r = z => R.Rb + (R.rt - R.Rb) * z / sc.H;
+    // water
+    x.fillStyle = C.water; x.beginPath(); x.moveTo(X(-R.Rb), Y(0)); x.lineTo(X(-r(R.hw)), Y(R.hw)); x.lineTo(X(r(R.hw)), Y(R.hw)); x.lineTo(X(R.Rb), Y(0)); x.closePath(); x.fill();
+    x.fillStyle = C.air; x.beginPath(); x.moveTo(X(-r(R.hw)), Y(R.hw)); x.lineTo(X(-R.rt), Y(sc.H)); x.lineTo(X(R.rt), Y(sc.H)); x.lineTo(X(r(R.hw)), Y(R.hw)); x.closePath(); x.fill();
+    // vessel
+    x.strokeStyle = C.bronze; x.lineWidth = 3; x.beginPath(); x.moveTo(X(-R.Rb), Y(0)); x.lineTo(X(-R.rt), Y(sc.H)); x.lineTo(X(R.rt), Y(sc.H)); x.lineTo(X(R.Rb), Y(0)); x.closePath(); x.stroke();
+    // receptacle
+    const recTop = sc.H + 0.27, recBot = R.hw;
+    x.strokeStyle = C.bronze; x.lineWidth = 2; x.strokeRect(X(-0.2), Y(recTop), 0.4 * s, (recTop - recBot) * s);
+    // air pipes from the bags down to the bottom
+    for (const sx of [-1, 1]) { const px = sx * R.rt * 0.6;
+      x.strokeStyle = R.ok ? C.water2 : C.mute; x.lineWidth = Math.max(2, 0.06 * s); x.beginPath(); x.moveTo(X(px), Y(sc.H + 0.4)); x.lineTo(X(px), Y(sc.outlet)); x.stroke();
+      x.fillStyle = C.wood; x.beginPath(); x.ellipse(X(sx * (R.rt + 0.6)), Y(sc.H + 0.55), 0.55 * s, 0.32 * s, 0, 0, 6.283); x.fill();
+      x.strokeStyle = C.wood; x.lineWidth = 2; x.beginPath(); x.moveTo(X(sx * (R.rt + 0.6)), Y(sc.H + 0.55)); x.lineTo(X(px), Y(sc.H + 0.4)); x.stroke();
+      // pedestal tower and a man on it
+      const tx = sx * (R.rt + 1.5);
+      x.strokeStyle = C.mute; x.lineWidth = 1.5; x.strokeRect(X(tx - 0.35), Y(sc.H + 0.3), 0.7 * s, (sc.H + 0.3) * s);
+      man(x, X(tx), Y(sc.H + 0.3), 1.68 * s);
+    }
+    man(x, X(R.Rb + 0.9), Y(0), 1.68 * s);
+    label(x, '1.68 m', X(R.Rb + 0.9), Y(1.85), 'center', C.mute, 13);
+    label(x, `${sc.H.toFixed(2)} m`, X(-R.Rb - 0.5), Y(sc.H / 2), 'center', C.mute, 13);
+    // depth bracket
+    x.strokeStyle = C.ink; x.lineWidth = 1.5; const bx = X(R.Rb * 0.35);
+    x.beginPath(); x.moveTo(bx, Y(sc.outlet)); x.lineTo(bx, Y(R.hw)); x.moveTo(bx - 5, Y(sc.outlet)); x.lineTo(bx + 5, Y(sc.outlet)); x.moveTo(bx - 5, Y(R.hw)); x.lineTo(bx + 5, Y(R.hw)); x.stroke();
+    label(x, `${R.sub.toFixed(2)} m`, bx + 8, Y((sc.outlet + R.hw) / 2), 'left', C.ink, 13);
+    // bubbles
+    if (R.ok && !reduce.matches) {
+      if (Math.random() < Math.min(1, R.flowFree * 60 * dt * 10)) for (const sx of [-1, 1]) bub.push({ x: sx * R.rt * 0.6, y: sc.outlet, r: 0.05 + Math.random() * 0.08 });
+      x.strokeStyle = C.air; x.lineWidth = 1.5;
+      for (let i = bub.length - 1; i >= 0; i--) { const b = bub[i]; b.y += 1.2 * dt; b.x += Math.sin(b.y * 6) * 0.004; if (b.y > R.hw) { bub.splice(i, 1); continue; } x.beginPath(); x.arc(X(b.x), Y(b.y), Math.max(1.5, b.r * s), 0, 6.283); x.stroke(); }
+    } else bub.length = 0;
+  }
+  function man(x, px, py, h) {
+    x.fillStyle = C.ink; x.beginPath(); x.arc(px, py - h * 0.92, h * 0.08, 0, 6.283); x.fill();
+    x.strokeStyle = C.ink; x.lineWidth = Math.max(1.5, h * 0.05);
+    x.beginPath(); x.moveTo(px, py - h * 0.84); x.lineTo(px, py - h * 0.45); x.moveTo(px, py - h * 0.45); x.lineTo(px - h * 0.12, py); x.moveTo(px, py - h * 0.45); x.lineTo(px + h * 0.12, py);
+    x.moveTo(px - h * 0.18, py - h * 0.6); x.lineTo(px, py - h * 0.75); x.lineTo(px + h * 0.18, py - h * 0.6); x.stroke();
+  }
+  let stT = 0;
+  function frame(dt) { draw(dt); stT -= dt; if (stT <= 0) { stT = 0.3; sticky(R.ok ? t('mu_ok') : t('mu_no'), Math.min(100, R.Pbel / Math.max(R.Preq, 1) * 100), `${Math.round(R.Pbel)} / ${Math.round(R.Preq)} mm`); } }
+  function stop() {}
+  return { frame, stop, renderText, refresh: calc };
+})();
+
+const MODS = [HWU, BMU, MUU], TABS = { 'heron-wind': HWU, 'banu-musa': BMU, 'muristus': MUU };
+let tab = 'hydraulis';
+function route(){
+  const h = location.hash.slice(1), nt = (h in TABS || h === 'hydraulis') ? h : 'hydraulis';
+  if (nt !== tab) { if (tab === 'hydraulis') { stopPattern(); sim.keys.clear(); for (const i of [...voices.keys()]) voiceOff(i); } else TABS[tab].stop(); }
+  tab = nt;
+  for (const el of document.querySelectorAll('.tab')) el.hidden = el.id !== 'tab-' + tab;
+  $('#preset').hidden = tab !== 'hydraulis';
+  for (const a of document.querySelectorAll('#tabs a')) a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false');
+}
+addEventListener('hashchange', route);
+$('#tabs').addEventListener('click', () => ensureAudio());
+// ---------- wiring ----------
+if (!load()) { ui = freshUI(); applyPreset('large'); } else rebuild(true);
+renderKeys(); route(); renderText(); pumpUI();
+$('#latch').setAttribute('aria-pressed', ui.latch); $('#snd').setAttribute('aria-pressed', ui.sound); $('#slow').setAttribute('aria-pressed', ui.slow);
+$('#kbd').addEventListener('pointerdown', e => { const k = e.target.closest('.key'); if (!k) return; e.preventDefault(); press(+k.dataset.i, true); if (!ui.latch) k.setPointerCapture?.(e.pointerId); });
+for (const ev of ['pointerup','pointercancel']) $('#kbd').addEventListener(ev, e => { const k = e.target.closest('.key'); if (k && !ui.latch) press(+k.dataset.i, false); });
+addEventListener('keydown', e => { if (tab !== 'hydraulis' || e.repeat || e.target.closest('input,select')) return; const i = KB.indexOf(e.key.toLowerCase()); if (i >= 0) { if (ui.latch) press(i, true); else { ensureAudio(); stopPattern(); sim.keys.add(i); $('#kname').textContent = `${GR[i]} (${KEYS[i]})`; } } });
+addEventListener('keyup', e => { const i = KB.indexOf(e.key.toLowerCase()); if (i >= 0 && !ui.latch) sim.keys.delete(i); });
+$('#latch').onclick = () => { ui.latch = !ui.latch; $('#latch').setAttribute('aria-pressed', ui.latch); if (!ui.latch) sim.keys.clear(); save(); };
+$('#tutti').onclick = () => { ensureAudio(); stopPattern(); ui.latch = true; $('#latch').setAttribute('aria-pressed', true); sim.keys = new Set([...Array(15).keys()]); };
+$('#clr').onclick = () => { stopPattern(); sim.keys.clear(); };
+$('#pat').onclick = () => pat ? stopPattern() : startPattern();
+$('#snd').onclick = () => { ui.sound = !ui.sound; $('#snd').setAttribute('aria-pressed', ui.sound); ensureAudio(); if (master) master.gain.setTargetAtTime(ui.sound ? 0.8 : 0, ac.currentTime, 0.05); save(); };
+$('#slow').onclick = () => { ui.slow = !ui.slow; $('#slow').setAttribute('aria-pressed', ui.slow); };
+$('#mA').onclick = () => { cfg.pump = 'auto'; pumpUI(); save(); };
+$('#mM').onclick = () => { cfg.pump = 'manual'; for (const p of sim.pist) p.manual = -1; pumpUI(); save(); };
+$('#mO').onclick = () => { cfg.pump = 'off'; pumpUI(); save(); };
+$('#sL').onclick = () => sim.stroke(0); $('#sR').onclick = () => sim.stroke(1);
+$('#preset').onchange = e => { if (e.target.value !== 'custom') { applyPreset(e.target.value); renderControls(); pumpUI(); for (const k of ['latch','slow']) $('#'+k).setAttribute('aria-pressed', ui[k]); } };
+$('#lEN').onclick = () => { lang = 'en'; renderText(); save(); };
+$('#lZH').onclick = () => { lang = 'zh'; renderText(); save(); };
+
+let last = performance.now();
+function frame(now){
+  const dtw = Math.min(0.05, (now - last)/1000); last = now;
+  const sdt = dtw * (ui.slow ? 0.25 : 1), n = Math.max(1, Math.ceil(sdt/5e-4)), h = sdt/n;
+  try {
+    if (tab !== 'hydraulis') { TABS[tab].frame(dtw); requestAnimationFrame(frame); return; }
+    for (let i = 0; i < n; i++) sim.step(h);
+    patTick();
+    trace.push([sim.t, sim.Pc/MM]); while (trace.length && trace[0][0] < sim.t - 21) trace.shift();
+    drawSection(sdt); drawTrace(); drawPV(); readouts(sdt); keyVisual(); audioTick();
+  } catch (e) { console.error(e); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

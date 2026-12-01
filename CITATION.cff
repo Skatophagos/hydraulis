@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Hydraulis: working models of ancient and medieval organ wind systems"
+abstract: >-
+  An interactive, self-contained web page that simulates the wind systems of the
+  Graeco-Roman hydraulis (after Hagel 2023), Heron's wind-wheel organ
+  (Pneumatica 1.43), the Banu Musa self-playing organ and the Muristus siren and
+  reed organ (after Farmer 1931), with a check of Hagel's published figures.
+authors:
+  - alias: Skatophagos
+version: 1.0.0
+date-released: 2026-11-30
+license: MIT
+repository-code: "https://github.com/Skatophagos/hydraulis"
+url: "https://skatophagos.github.io/hydraulis/"
+keywords:
+  - hydraulis
+  - water organ
+  - ancient Greek music
+  - organology
+  - Heron of Alexandria
+  - Banu Musa
+  - simulation
+references:
+  - type: article
+    authors:
+      - family-names: Hagel
+        given-names: Stefan
+    title: "Inside the Hydra: Taking the Ancient Water Organ Seriously"
+    journal: "Greek and Roman Musical Studies"
+    volume: 11
+    year: 2023
+    doi: 10.1163/22129758-bja10055
+  - type: book
+    authors:
+      - family-names: Farmer
+        given-names: Henry George
+    title: "The Organ of the Ancients from Eastern Sources (Hebrew, Syriac and Arabic)"
+    year: 1931
+    publisher:
+      name: William Reeves
