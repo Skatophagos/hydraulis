@@ -1,5 +1,7 @@
 # Hydraulis
 
+![Section through a hydraulis: pipes, windchest, pnigeus and pistons, with the wind pressure read off the water column](hydraulis-card.png)
+
 Working models of ancient and medieval organ wind systems, in one self-contained web page (English / 中文).
 
 **Live demo:** https://skatophagos.github.io/hydraulis/
