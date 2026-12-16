@@ -4,7 +4,7 @@
 
 Working models of ancient and medieval organ wind systems, in one self-contained web page (English / 中文).
 
-**Live demo:** https://skatophagos.github.io/hydraulis/
+**Live demo:** https://koprophagos.neocities.org/hydraulis
 
 Open `index.html` in any browser to run it offline. No installation, no build step.
 
