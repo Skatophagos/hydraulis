@@ -27,23 +27,27 @@ The hydraulis tab ends with a table that recomputes every figure in Hagel’s ar
 
 ## References
 
-- Hagel, Stefan. 2023. “Inside the Hydra: Taking the Ancient Water Organ Seriously.” *Greek and Roman Musical Studies* 11. https://doi.org/10.1163/22129758-bja10055
+- Hagel, Stefan. 2023. “Inside the Hydra: Taking the Ancient Water Organ Seriously.” *Greek and Roman Musical Studies* 11 (1): 52–81. https://doi.org/10.1163/22129758-bja10055
 - Heron of Alexandria. *Pneumatica*. In *Heronis Alexandrini opera quae supersunt omnia*, vol. 1, ed. Wilhelm Schmidt. Leipzig: Teubner, 1899.
 - Farmer, Henry George. 1931. *The Organ of the Ancients from Eastern Sources (Hebrew, Syriac and Arabic)*. London: William Reeves.
 - Sanjakdar Chaarani, Mona. “The Automatic Mechanical Hydraulic Organ of the Banū Mūsā ibn Shākir.” *Muslim Heritage*. https://muslimheritage.com/hydraulic-organ-of-banu-musa/
 
-## Citing
+## How it was made
 
-See `CITATION.cff` (GitHub shows it as “Cite this repository”). Archived releases on Zenodo receive a DOI.
+Built by the author with Claude, Anthropic's AI model. Claude wrote the code and worked the models out from the works listed under References; the author set the question, supplied the sources and directed the work. What comes from the sources and what is assumed is listed above and in the notes under each tab.
+
+## How to cite
+
+Releases of this repository are archived on Zenodo, each with its own DOI. Please cite the release you used; the “Cite this repository” button on GitHub gives the reference.
 
 ## Licence
 
-Code: MIT (see `LICENSE`). Nothing from the cited publications is included beyond short factual data and references.
-
-Built with the help of Claude (Anthropic).
+Code: MIT (see `LICENSE`). Nothing from the cited publications is included beyond short factual data and references. The fonts are loaded from Google Fonts and are not part of this repository.
 
 ---
 
 ### 中文簡介
 
 古代與中世紀風琴供氣系統的可操作模型，單一網頁，中英雙語。四個分頁：依 Hagel〈Inside the Hydra〉的水風琴（含 Heron 單活塞版本）、Heron 風車風琴、Banū Mūsā 自奏樂器、Muristus「聲傳六十里」之號與簧管風琴。每個分頁底部都分開說明哪些來自原文、哪些是補充的假設，假設的數值都可以用滑杆調整。
+
+製作方式：本頁由作者與 Claude（Anthropic 的 AI 模型）合作完成。程式由 Claude 撰寫，模型由 Claude 依上列文獻推定；題目、材料與取捨由作者決定。引用：各發行版存檔於 Zenodo，各有 DOI，請引用所用的那一版。授權：MIT（見 `LICENSE`）。

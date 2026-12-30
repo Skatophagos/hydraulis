@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
+message: "If you use this page or its code, please cite the release you used."
 type: software
 title: "Hydraulis: working models of ancient and medieval organ wind systems"
 abstract: >-
@@ -7,10 +7,13 @@ abstract: >-
   Graeco-Roman hydraulis (after Hagel 2023), Heron's wind-wheel organ
   (Pneumatica 1.43), the Banu Musa self-playing organ and the Muristus siren and
   reed organ (after Farmer 1931), with a check of Hagel's published figures.
+  Values that the sources do not give are marked as assumptions and can be
+  changed. In English and Traditional Chinese.
 authors:
-  - alias: Skatophagos
-version: 1.0.0
-date-released: 2026-11-30
+  - family-names: Huang
+    given-names: Patrick
+    orcid: "https://orcid.org/0000-0001-6446-9770"
+    affiliation: "Western University"
 license: MIT
 repository-code: "https://github.com/Skatophagos/hydraulis"
 url: "https://koprophagos.neocities.org/hydraulis"
@@ -30,6 +33,9 @@ references:
     title: "Inside the Hydra: Taking the Ancient Water Organ Seriously"
     journal: "Greek and Roman Musical Studies"
     volume: 11
+    issue: 1
+    start: 52
+    end: 81
     year: 2023
     doi: 10.1163/22129758-bja10055
   - type: book
