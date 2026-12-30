@@ -1,5 +1,7 @@
 # Hydraulis
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25787819.svg)](https://doi.org/10.5281/zenodo.25787819)
+
 ![Section through a hydraulis: pipes, windchest, pnigeus and pistons, with the wind pressure read off the water column](hydraulis-card.png)
 
 Working models of ancient and medieval organ wind systems, in one self-contained web page (English / 中文).
@@ -38,7 +40,9 @@ Built by the author with Claude, Anthropic's AI model. Claude wrote the code and
 
 ## How to cite
 
-Releases of this repository are archived on Zenodo, each with its own DOI. Please cite the release you used; the “Cite this repository” button on GitHub gives the reference.
+Releases of this repository are archived on Zenodo, each with its own DOI. Please cite the release you used. https://doi.org/10.5281/zenodo.25787819 stands for all versions and always leads to the latest one, where the DOI of each version is listed. Version 1.0.0, for example:
+
+> Huang, Patrick. 2026. *Hydraulis: working models of ancient and medieval organ wind systems*, version 1.0.0. Zenodo. https://doi.org/10.5281/zenodo.25787820
 
 ## Licence
 
@@ -50,4 +54,4 @@ Code: MIT (see `LICENSE`). Nothing from the cited publications is included beyon
 
 古代與中世紀風琴供氣系統的可操作模型，單一網頁，中英雙語。四個分頁：依 Hagel〈Inside the Hydra〉的水風琴（含 Heron 單活塞版本）、Heron 風車風琴、Banū Mūsā 自奏樂器、Muristus「聲傳六十里」之號與簧管風琴。每個分頁底部都分開說明哪些來自原文、哪些是補充的假設，假設的數值都可以用滑杆調整。
 
-製作方式：本頁由作者與 Claude（Anthropic 的 AI 模型）合作完成。程式由 Claude 撰寫，模型由 Claude 依上列文獻推定；題目、材料與取捨由作者決定。引用：各發行版存檔於 Zenodo，各有 DOI，請引用所用的那一版。授權：MIT（見 `LICENSE`）。
+製作方式：本頁由作者與 Claude（Anthropic 的 AI 模型）合作完成。程式由 Claude 撰寫，模型由 Claude 依上列文獻推定；題目、材料與取捨由作者決定。引用：各發行版存檔於 Zenodo，各有 DOI，請引用所用的那一版；https://doi.org/10.5281/zenodo.25787819 代表全部版本，總是通向最新一版，1.0.0 版是 https://doi.org/10.5281/zenodo.25787820 。授權：MIT（見 `LICENSE`）。
